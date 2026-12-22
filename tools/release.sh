@@ -39,8 +39,5 @@ NOTES=$(cat tools/release-notes.md)
 # stays a draft until every file is uploaded, so players never see half a release
 BODY=$(VER=$VER NOTES=$NOTES node -p 'JSON.stringify({tag_name:"v"+process.env.VER,target_commitish:"main",name:"Starless Dawn "+process.env.VER,body:process.env.NOTES,draft:true})')
 ID=$(api -X POST -d "$BODY" $API | field id); [ -n "$ID" ] && [ "$ID" != undefined ]
-for f in $OUT/*; do
-  echo "uploading $(basename "$f")"
-  api -X POST -H "Content-Type: application/octet-stream" -T "$f" "https://uploads.github.com/repos/$REPO/releases/$ID/assets?name=$(basename "$f")" > /dev/null
-done
+TOK=$TOK node tools/upload.js "https://uploads.github.com/repos/$REPO/releases/$ID/assets" $OUT/* || { api -X DELETE "$API/$ID"; echo "Upload failed, the draft was removed. Run again."; exit 1; }
 api -X PATCH -d '{"draft":false,"make_latest":"true"}' "$API/$ID" | field html_url
