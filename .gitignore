@@ -1,0 +1,15 @@
+# Godot
+.godot/
+# builds go to GitHub releases
+/dist/
+# secrets, never publish
+/tools/android-key/
+/tools/update-key/
+*.keystore
+*.pem
+# Godot, SDK and other heavy third-party files
+/tools/*.exe
+/tools/*.apk
+/tools/android-sdk/
+/tools/appimage/
+/tools/gdcfg/

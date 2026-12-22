@@ -1,0 +1,115 @@
+class_name Bosses
+extends RefCounted
+## Приёмы новых боссов. У каждого свой набор в Defs.ENEMIES[..].atk; работает у хоста.
+
+
+static func step(sim: Sim, e: Dictionary, tgt: Dictionary, dist: float, dt: float) -> void:
+	var d: Dictionary = Defs.ENEMIES[e.type]
+	var rng := sim.rng
+	if not e.has("at"):
+		e["at"] = d.atk.map(func(q): return float(q[1]) * rng.randf_range(0.4, 0.9))
+		e["rage"] = false
+		e["spin"] = 0.0
+		e["spin_t"] = 0.0
+	if not e.rage and e.hp < e.maxhp * 0.4:
+		e.rage = true
+		sim._msg("%s в ярости!" % d.name, "ff5555")
+		sim._ev({"type": "wave", "x": e.pos.x, "y": e.pos.y, "z": e.zone})
+	var to: Vector2 = tgt.pos - e.pos
+	var dir := to.normalized()
+	var spd: float = e.spd * (1.25 if e.rage else 1.0) * (0.75 if e.cold > 0.0 else 1.0)
+	if e.charge > 0.0:
+		e.charge -= dt
+		e.pos = sim._move(e.pos, e.dir * maxf(spd, 2.0) * 3.2 * dt, e.zone, 1.0, true)
+	elif e.spin > 0.0:
+		pass  # крутит веер снарядов на месте
+	elif dist > d.r + 0.4:
+		e.pos = sim._move(e.pos, dir * spd * dt, e.zone, 1.0, true)
+	_trample(sim, e, dt)
+	if d.has("hot"):
+		for p in sim.players.values():
+			if p.zone == e.zone and p.state == 0 and p.pos.distance_to(e.pos) < d.r + 1.4:
+				sim.inflict(p, "burn", 0.8)
+	if e.spin > 0.0:
+		e.spin -= dt
+		e.spin_t -= dt
+		if e.spin_t <= 0.0:
+			e.spin_t = 0.11
+			for i in 3:
+				_shot(sim, e, d, Vector2.from_angle(e.spin * 2.4 + TAU * i / 3.0), 8.5, 1.7, 0.45)
+	for i in d.atk.size():
+		e.at[i] -= dt
+		if e.at[i] <= 0.0 and e.spin <= 0.0:
+			e.at[i] = float(d.atk[i][1]) * (0.65 if e.rage else 1.0)
+			_do(sim, e, d, tgt, dist, dir, d.atk[i][0])
+	if dist < d.r + 0.6 and e.cd <= 0.0:
+		sim._hurt_player(tgt, e.dmg)
+		if tgt.id > 0:
+			sim.inflict(tgt, d.inf[0], d.inf[1] * 0.6)
+		e.cd = 1.0
+
+
+static func _shot(sim: Sim, e: Dictionary, d: Dictionary, v: Vector2, spd: float, life: float, k: float, home := 0.0) -> void:
+	sim.bullets.append({"pos": e.pos + v * (d.r + 0.2), "vel": v * spd, "life": life, "dmg": e.dmg * k, "owner": 0, "team": 1,
+		"zone": e.zone, "pierce": 0, "kind": int(d.bk), "hits": [], "ign": false, "inflict": d.inf, "home": home})
+
+
+static func _do(sim: Sim, e: Dictionary, d: Dictionary, tgt: Dictionary, dist: float, dir: Vector2, what: String) -> void:
+	var rng := sim.rng
+	match what:
+		"ring":
+			for i in 14:
+				_shot(sim, e, d, Vector2.from_angle(TAU * i / 14.0 + e.t), 8.0, 1.8, 0.5)
+		"fan":
+			if dist < 16.0:
+				for i in 5:
+					_shot(sim, e, d, dir.rotated((i - 2) * 0.17), 11.0, 1.5, 0.55)
+		"spiral":
+			if dist < 16.0:
+				e.spin = 2.4
+				e.spin_t = 0.0
+		"homing":
+			if dist < 20.0:
+				for i in 3 + (2 if e.rage else 0):
+					_shot(sim, e, d, dir.rotated(rng.randf_range(-1.2, 1.2)), 6.5, 3.4, 0.6, 1.9)
+		"slam":
+			if dist < 7.0:
+				sim.warn(e.pos, e.zone, 4.6, 0.95, e.dmg * 1.5, d.inf)
+		"rain":
+			for p in sim.players.values():
+				if p.zone == e.zone and p.state == 0 and p.pos.distance_to(e.pos) < 18.0:
+					sim.warn(p.pos + p.vel * 0.35, e.zone, 1.7, 1.0, e.dmg, d.inf)
+					for i in 2:
+						sim.warn(p.pos + Vector2(rng.randf_range(-4, 4), rng.randf_range(-4, 4)), e.zone, 1.6, 1.25, e.dmg, d.inf)
+		"charge":
+			if dist > 3.0 and dist < 18.0:
+				e.charge = 0.85
+				e.dir = dir
+				sim._ev({"type": "dash", "x": e.pos.x, "y": e.pos.y, "z": e.zone})
+		"blink":
+			if dist < 20.0:
+				var at: Vector2 = tgt.pos + dir * 3.2
+				if not sim._blocked(e.zone, at, 0.5, false):
+					sim._ev({"type": "dust", "x": e.pos.x, "y": e.pos.y, "z": e.zone})
+					e.pos = at
+					sim._ev({"type": "wave", "x": at.x, "y": at.y, "z": e.zone})
+					e.cd = maxf(e.cd, 0.6)
+		"summon":
+			if sim.enemies.size() < 110:
+				for i in 3:
+					sim._births.append([e.pos + Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5)), e.zone, int(d.minion)])
+
+
+## Босс не обходит препятствия, а ломает их
+static func _trample(sim: Sim, e: Dictionary, dt: float) -> void:
+	var g: Grid = sim.maps[e.zone]
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var x := floori(e.pos.x) + dx
+			var y := floori(e.pos.y) + dy
+			var t := g.at(x, y)
+			if t == Defs.T.TREE or t == Defs.T.PINE or t == Defs.T.BUSH or t == Defs.T.BOULDER or t == Defs.T.CRYSTAL or t == Defs.T.RUIN_WALL:
+				sim._set_tile(e.zone, x, y, Defs.T.PEBBLES if t == Defs.T.BOULDER or t == Defs.T.RUIN_WALL else Defs.T.BURNT)
+			var s = sim.struct_map.get(Sim._k(e.zone, x, y))
+			if s != null:
+				sim._hurt_struct(s, 60.0 * dt)
