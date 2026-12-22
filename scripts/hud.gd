@@ -10,8 +10,8 @@ const HINT_OF := {
 	Defs.T.CRYSTAL: "Кристалл: расстреляй, внутри энергия", Defs.T.TERM: "[E] Взломать терминал", Defs.T.MED: "[E] Лечение", Defs.T.CRACK: "Стена треснула — стреляй!",
 }
 
-const HELP := [["WASD", "движение"], ["ЛКМ", "огонь"], ["Пробел", "рывок"], ["E", "действие, поднять"], ["1–3, колесо", "оружие"], ["Q", "энергощит"],
-	["F", "съесть еду"], ["R", "баррикада"], ["T", "турель"], ["G", "костёр"], ["C", "дрон"], ["L", "фонарик"], ["Y", "бросить оружие"], ["U", "бросить патроны"], ["Shift+U", "бросить половину"], ["X", "стимулятор"], ["K", "навыки"], ["M", "карта"], ["Колёсико", "метка другу"], ["Esc", "меню"], ["F1", "эта подсказка"]]
+const HELP := [["WASD", "движение"], ["ЛКМ", "огонь"], ["Пробел", "рывок (навык)"], ["E", "действие, поднять"], ["1–3, колесо", "оружие"], ["Q", "щит (навык)"],
+	["F", "съесть еду"], ["R", "стена, можно вести"], ["T", "турель"], ["ПКМ", "держать: снести своё"], ["G", "костёр (Криос)"], ["C", "дрон (навык)"], ["L", "фонарик"], ["Y", "бросить оружие"], ["U", "бросить патроны"], ["Shift+U", "бросить половину"], ["X", "стимулятор"], ["K", "навыки"], ["M", "карта"], ["Колёсико", "метка другу"], ["Esc", "меню"], ["F1", "эта подсказка"]]
 
 var v                        # view.gd
 var skill_rects: Array = []
@@ -317,7 +317,10 @@ func _draw_keys(y: float) -> void:
 		["K", "навыки", true, "очков: %d" % int(p[Defs.P_SP]) if int(p[Defs.P_SP]) > 0 else ""],
 		["M", "карта", true, ""],
 	]
+	var lock := {"Пробел": "dash", "Q": "shield", "C": "drone", "G": "camp"}
 	for a in list:
+		if lock.has(a[0]) and not Defs.unlocked(lock[a[0]], sk, int(game.cfg.get("planet", 0))):
+			continue
 		var on: bool = a[2]
 		if a[0] == "Y" or a[0] == "U":
 			on = true
@@ -966,7 +969,7 @@ func _draw_skills() -> void:
 		var pos: Vector2 = at.call(s.pos)
 		var c: Color = Defs.skill_col(s)
 		var rank: int = sk[i]
-		var open: bool = (s.req == "" or sk[Defs.skill_index(s.req)] > 0) and int(s.get("pl", 0)) <= int(cp.get("pl", 0))
+		var open: bool = Defs.skill_lack(s, func(id): return sk[Defs.skill_index(id)]) == "" and int(s.get("pl", 0)) <= int(cp.get("pl", 0))
 		var can: bool = open and sp > 0 and rank < s.max
 		var far: bool = int(s.get("pl", 0)) > int(cp.get("pl", 0))
 		var r := 11.0 if far else 17.0
@@ -1015,7 +1018,8 @@ func _draw_skill_card(sk: PackedByteArray, sp: int) -> void:
 	var c: Color = Defs.skill_col(s)
 	var rank: int = sk[hover_skill]
 	var there: bool = int(s.get("pl", 0)) <= int(cp.get("pl", 0))
-	var open: bool = (s.req == "" or sk[Defs.skill_index(s.req)] > 0) and there
+	var lack := Defs.skill_lack(s, func(id): return sk[Defs.skill_index(id)])
+	var open: bool = lack == "" and there
 	_panel(r, c)
 	var x := r.position.x + 18
 	SkillIcons.draw(self, s.id, Vector2(r.end.x - 38, r.position.y + 40), 24.0, c, Color(0.01, 0.03, 0.033))
@@ -1034,7 +1038,7 @@ func _draw_skill_card(sk: PackedByteArray, sp: int) -> void:
 		tip = "Откроется, когда долетишь: " + Defs.PLANETS[s.pl].name
 		tc = c
 	elif not open:
-		tip = "Сначала: " + Defs.SKILLS[Defs.skill_index(s.req)].name
+		tip = "Сначала: " + Defs.SKILLS[Defs.skill_index(lack)].name
 		tc = Color(1.0, 0.55, 0.45)
 	elif sp <= 0:
 		tip = "Нет свободных очков"

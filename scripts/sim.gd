@@ -161,6 +161,11 @@ func rk(p: Dictionary, id: String) -> int:
 	return p.sk.get(id, 0)
 
 
+## Сколько раз приём улучшен: первое очко только открывает его
+func up(p: Dictionary, id: String) -> int:
+	return maxi(0, rk(p, id) - 1)
+
+
 # ------------------------------------------------------------------ события
 
 func _ev(d: Dictionary) -> void:
@@ -258,6 +263,22 @@ func action(pid: int, a: String) -> void:
 	if a.begins_with("ammo:"):
 		Bag.drop_ammo(self, p, clampi(int(a.get_slice(":", 1)), 0, 9999))
 		return
+	if Defs.LOCKED.has(a) and rk(p, a) < 1:
+		_msg("%s ещё не открыт: навык «%s»" % [Defs.LOCKED[a], Defs.SKILLS[Defs.skill_index(a)].name], "ffaa55", p.id)
+		return
+	var w := a.split(":")
+	if w[0] in ["bar", "tur", "camp", "raze"]:
+		# клетку выбирает игрок: метка у него на экране; без координат — по прицелу
+		var c := aim_cell(p.pos, p.inp.aim, REACH)
+		if w.size() == 3:
+			c = Vector2i(int(w[1]), int(w[2]))
+			if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(p.pos) > REACH + 1.5:
+				return
+		if w[0] == "raze":
+			_raze(p, c, w.size() == 3)
+		else:
+			_build(p, ["bar", "tur", "camp"].find(w[0]), c)
+		return
 	match a:
 		"dash":
 			if p.dash_cd <= 0.0:
@@ -268,7 +289,7 @@ func action(pid: int, a: String) -> void:
 				p.dash_t = 0.16
 				p.leap = 0.0
 				if p.zone == 0:
-					var far := leap_dist(maps[0], p.pos, p.dash_dir, 9.0 + rk(p, "dash"), camp.planet)
+					var far := leap_dist(maps[0], p.pos, p.dash_dir, 9.0 + up(p, "dash"), camp.planet)
 					if far > 0.0 and not _leap_hits_struct(p.pos, p.dash_dir, far):
 						# перелёт через воду
 						p.dash_t = far / 24.0
@@ -286,10 +307,10 @@ func action(pid: int, a: String) -> void:
 					_msg("Мало батареи для щита (нужно 25)", "ffaa55", p.id)
 				else:
 					p.bat -= 25.0
-					p.shield_t = 2.5 + 0.7 * rk(p, "shield")
+					p.shield_t = 2.5 + 0.7 * up(p, "shield")
 					if rk(p, "spore") > 0:
 						_chill(p, 5.0, p.shield_t + 1.5 * rk(p, "spore"))
-					var push := 9.0 + 3.0 * rk(p, "shield")
+					var push := 9.0 + 3.0 * up(p, "shield")
 					for e in enemies:
 						if e.zone == p.zone and e.pos.distance_to(p.pos) < 3.2 and not Defs.ENEMIES[e.type].get("boss", false):
 							e.kb += (e.pos - p.pos).normalized() * push
@@ -306,12 +327,6 @@ func action(pid: int, a: String) -> void:
 				var heal := 35.0 * (1.0 + 0.25 * rk(p, "food"))
 				p.hp = minf(p.maxhp, p.hp + heal)
 				_txt(p.pos, p.zone, "+%d ♥" % int(heal), "ff7799")
-		"bar":
-			_build(p, 0)
-		"tur":
-			_build(p, 1)
-		"camp":
-			_build(p, 2)
 		"drone":
 			if p.drone:
 				p.drone = false
@@ -501,7 +516,7 @@ func _leap_hits_struct(from: Vector2, dir: Vector2, far: float) -> bool:
 
 
 func _dash_cd(p: Dictionary) -> float:
-	return 1.8 * (1.0 - 0.12 * rk(p, "dash"))
+	return 1.8 * (1.0 - 0.12 * up(p, "dash"))
 
 
 func _buy(p: Dictionary, id: String) -> void:
@@ -512,7 +527,7 @@ func _buy(p: Dictionary, id: String) -> void:
 	var r := rk(p, id)
 	if r >= s.max:
 		return
-	if (s.req != "" and rk(p, s.req) < 1) or int(s.get("pl", 0)) > camp.planet:
+	if Defs.skill_lack(s, func(q): return rk(p, q)) != "" or int(s.get("pl", 0)) > camp.planet:
 		return
 	p.sk[id] = r + 1
 	p.sp -= 1
@@ -523,6 +538,8 @@ func _buy(p: Dictionary, id: String) -> void:
 		p.maxbat += 20.0
 		p.bat += 20.0
 	_txt(p.pos, p.zone, s.name + "!", "aaff66")
+	if r == 0 and Defs.LOCKED.has(id):
+		_msg("%s открыт!" % Defs.LOCKED[id], "aaff66", p.id)
 
 
 func _interact(p: Dictionary) -> void:
@@ -835,9 +852,59 @@ func _open_crate(zone: int, c: Vector2i, p: Dictionary) -> void:
 		_msg("Не влезло, осталось в ящике: " + ", ".join(names), "ffd27a", p.id)
 
 
-func _build(p: Dictionary, type: int) -> void:
+const REACH := 3.5      # как далеко от себя можно строить и сносить
+
+
+## Клетка под прицелом, но не дальше reach и не под ногами
+static func aim_cell(pos: Vector2, aim: Vector2, reach: float) -> Vector2i:
+	var d := aim - pos
+	if d.length() < 0.01:
+		d = Vector2.RIGHT
+	var q := pos + d.limit_length(reach)
+	if Vector2i(q.floor()) == Vector2i(pos.floor()):
+		q = pos + d.normalized() * 1.45
+	return Vector2i(q.floor())
+
+
+## Годится ли место: пол, не люк, и до него не через стену
+static func can_place(g: Grid, pos: Vector2, c: Vector2i) -> bool:
+	return c != Vector2i(pos.floor()) and g.walkable(c.x, c.y) and g.at(c.x, c.y) != Defs.T.HATCH and g.at(c.x, c.y) != Defs.T.LADDER and clear_line(g, pos, Vector2(c) + Vector2(0.5, 0.5))
+
+
+func _cost(p: Dictionary, type: int) -> int:
 	var b := rk(p, "build")
-	var cost: int = [maxi(1, 4 - b), 15 - 2 * b, maxi(2, 6 - b)][type]
+	return [maxi(1, 4 - b), 15 - 2 * b, maxi(2, 6 - b)][type]
+
+
+## Снести свою постройку; at = false — ближайшую (кнопка на телефоне). Возвращается до половины лома
+func _raze(p: Dictionary, c: Vector2i, at: bool) -> void:
+	var hit = null
+	for s in structs:
+		if s.owner != p.id or s.zone != p.zone or s.hp <= 0.0:
+			continue
+		if at:
+			if s.cell == c:
+				hit = s
+		elif s.pos.distance_to(p.pos) < REACH and (hit == null or s.pos.distance_to(p.pos) < hit.pos.distance_to(p.pos)):
+			hit = s
+	if hit == null:
+		_msg("Рядом нет твоих построек", "ffaa55", p.id)
+		return
+	var back := int(_cost(p, hit.type) * 0.5 * hit.hp / hit.maxhp)
+	p.scrap += back
+	structs.erase(hit)
+	struct_map.erase(_k(hit.zone, hit.cell.x, hit.cell.y))
+	_ev({"type": "dust", "x": hit.pos.x, "y": hit.pos.y, "z": hit.zone})
+	if back > 0:
+		_txt(hit.pos, hit.zone, "+%d лома" % back, "ffd27a")
+
+
+func _build(p: Dictionary, type: int, c: Vector2i) -> void:
+	var b := rk(p, "build")
+	var cost := _cost(p, type)
+	if type == 2 and camp.planet != Defs.CAMP_PLANET:
+		_msg("Костёр нужен только на ледяной планете", "ffaa55", p.id)
+		return
 	if type == 2 and p.zone > 0:
 		_msg("Костёр разводят на поверхности", "ffaa55", p.id)
 		return
@@ -849,16 +916,10 @@ func _build(p: Dictionary, type: int) -> void:
 		for s in structs:
 			if s.type == 1 and s.owner == p.id:
 				n += 1
-		var lim := 4 + rk(p, "hive")
-		if n >= lim:
-			_msg("Максимум турелей: %d" % lim, "ffaa55", p.id)
+		if n >= Defs.TURRETS:
+			_msg("Максимум турелей: %d" % Defs.TURRETS, "ffaa55", p.id)
 			return
-	var dir: Vector2 = p.inp.aim - p.pos
-	var target: Vector2 = p.pos + (dir.normalized() * 1.3 if dir.length() < 1.3 else dir.limit_length(2.2))
-	var c := Vector2i(floori(target.x), floori(target.y))
-	var pc := Vector2i(floori(p.pos.x), floori(p.pos.y))
-	var g: Grid = maps[p.zone]
-	var ok := c != pc and g.walkable(c.x, c.y) and not struct_map.has(_k(p.zone, c.x, c.y)) and g.at(c.x, c.y) != Defs.T.HATCH and g.at(c.x, c.y) != Defs.T.LADDER
+	var ok := can_place(maps[p.zone], p.pos, c) and not struct_map.has(_k(p.zone, c.x, c.y))
 	if ok:
 		for q in players.values():
 			if q.zone == p.zone and Vector2i(floori(q.pos.x), floori(q.pos.y)) == c:
@@ -867,7 +928,7 @@ func _build(p: Dictionary, type: int) -> void:
 		_msg("Здесь нельзя строить", "ffaa55", p.id)
 		return
 	p.scrap -= cost
-	var mhp: float = [140.0, 90.0, 60.0][type] * (1.0 + 0.3 * b)
+	var mhp: float = [140.0, 90.0, 60.0][type] * (1.0 + 0.3 * b) * (1.0 + (0.15 * rk(p, "hive") if type == 1 else 0.0))
 	var s := {"id": next_id, "type": type, "cell": c, "pos": Vector2(c) + Vector2(0.5, 0.5), "zone": p.zone,
 		"hp": mhp, "maxhp": mhp, "owner": p.id, "cd": 0.0, "ang": 0.0, "life": 150.0}
 	next_id += 1
@@ -1589,7 +1650,7 @@ func _drone(p: Dictionary, dt: float) -> void:
 	p.dcd -= dt
 	if p.dcd > 0.0:
 		return
-	var r := rk(p, "drone")
+	var r := up(p, "drone")
 	var t = _nearest_enemy(p.zone, p.dpos, 8.0)
 	if t == null:
 		p.dcd = 0.2
@@ -2060,7 +2121,10 @@ func _boss_ai(e: Dictionary, tgt: Dictionary, dist: float, dt: float) -> void:
 
 
 func _los(zone: int, a: Vector2, b: Vector2) -> bool:
-	var g: Grid = maps[zone]
+	return clear_line(maps[zone], a, b)
+
+
+static func clear_line(g: Grid, a: Vector2, b: Vector2) -> bool:
 	var d := b - a
 	var n := int(d.length() / 0.5) + 1
 	for i in range(1, n):
@@ -2393,7 +2457,10 @@ func snapshot() -> Dictionary:
 	for i in items:
 		it.append_array([i.k, i.pos.x, i.pos.y, i.zone])
 	var st := PackedFloat32Array()
+	var who := {}       # хозяин постройки виден по цвету скафандра
+	for q in players.values():
+		who[q.id] = q.color
 	for s in structs:
-		st.append_array([s.type, s.pos.x, s.pos.y, s.zone, s.hp / s.maxhp, s.ang])
+		st.append_array([s.type, s.pos.x, s.pos.y, s.zone, s.hp / s.maxhp, s.ang, who.get(s.owner, -1)])
 	return {"tm": [day, 1 if night else 0, phase_t, nights_survived, time, 1 if over else 0, winner, raid_left, kills, bosses],
 		"pl": pl, "en": en, "bu": bu, "it": it, "st": st, "fx": events.duplicate(), "cp": camp.snap(), "ev": hap.snap(), "fg": forge.snap(), "dk": hap.dark}

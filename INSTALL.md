@@ -56,17 +56,22 @@ All keys can be changed in the settings.
 |---|---|
 | W A S D | move |
 | Mouse | aim and fire |
-| Space | dash |
+| Space | dash * |
 | E | interact, hold for longer actions |
-| Q | shield |
+| Q | shield * |
 | F | eat |
 | X | stimulant |
-| C | drone |
+| C | drone * |
 | L | flashlight |
-| R / T / G | wall / turret / campfire |
+| R / T / G | wall / turret (up to 4) / campfire (ice planet only) |
+| Right mouse button, hold | take down your own wall, turret or campfire, up to half the scrap comes back |
 | Y | drop weapon |
 | U, Shift+U | drop ammo, drop half |
 | K / M | skills / map |
 | Mouse wheel click | ping for friends |
+
+\* Not available at the start: open it with a skill point.
+
+Buildings go to the marked cell under the cursor, close to you. Hold R and move the mouse to place a row of walls.
 
 On a phone: the left stick moves, the fire button shoots the nearest enemy when tapped and aims when dragged, and E appears next to things you can use.

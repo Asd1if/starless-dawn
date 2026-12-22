@@ -88,6 +88,8 @@ func buttons() -> Dictionary:
 				"gun": [Vector2(66, 62), 40.0, "", ""], "bag": [Vector2(w - 264, h - 58), 32.0, "Вещи", ""],
 				"dash": [Vector2(w - 94, h - 264), 42.0, "Рывок", "dash"],
 				"skills": [Vector2(w - 160, 42), 25.0, "Навык", ""], "map": [Vector2(w - 98, 42), 25.0, "Карта", ""], "pause": [Vector2(w - 36, 42), 25.0, "II", ""]}
+			if not _open("dash"):
+				b.erase("dash")
 			if hint != "":
 				b["use"] = [Vector2(w - 254, h - 222), 46.0, "E", "interact"]
 			if popup == "gun":
@@ -95,7 +97,9 @@ func buttons() -> Dictionary:
 					b["w%d" % i] = [Vector2(203, 57 + i * 60), 28.0, "", "w:%d" % i]
 			elif popup == "bag":
 				var n := 0
-				for q in [["eat", "Еда"], ["shield", "Щит"], ["drone", "Дрон"], ["flash", "Свет"], ["bar", "Стена"], ["tur", "Турель"], ["camp", "Костёр"]]:
+				for q in [["eat", "Еда"], ["shield", "Щит"], ["drone", "Дрон"], ["flash", "Свет"], ["bar", "Стена"], ["tur", "Турель"], ["camp", "Костёр"], ["raze", "Снести"]]:
+					if not _open(q[0]):
+						continue
 					b[q[0]] = [Vector2(w - 340 - (n % 4) * 74, h - 58 - (n / 4) * 76), 32.0, q[1], q[0]]
 					n += 1
 			return b
@@ -104,7 +108,7 @@ func buttons() -> Dictionary:
 
 ## Пункт открытого списка (а не обычная кнопка)?
 func _item(k: String) -> bool:
-	return (k.length() == 2 and k[0] == "w") or k in ["eat", "shield", "drone", "flash", "bar", "tur", "camp"]
+	return (k.length() == 2 and k[0] == "w") or k in ["eat", "shield", "drone", "flash", "bar", "tur", "camp", "raze"]
 
 
 func _hit(p: Vector2) -> String:
@@ -357,6 +361,12 @@ func _costs(me: Array) -> Array:
 	var sk: PackedByteArray = me[Defs.P_SK]
 	var b := int(sk[Defs.skill_index("build")]) if sk.size() > 0 else 0
 	return [maxi(1, 4 - b), 15 - 2 * b, maxi(2, 6 - b)]
+
+
+## Открыт ли приём: закрытые кнопки не показываем
+func _open(k: String) -> bool:
+	var me: Array = game.me_arr()
+	return Defs.unlocked(k, me[Defs.P_SK] if not me.is_empty() else PackedByteArray(), int(game.cfg.get("planet", 0)))
 
 
 func _ready_to(k: String, me: Array) -> bool:

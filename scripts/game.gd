@@ -61,6 +61,12 @@ var track: Array = []          # [время, где я был по своему
 var sent := {}                 # номер ввода -> когда отправлен
 var seq := 0
 var sent_mv := Vector2.INF
+const RAZE := 0.6             # сколько держать ПКМ, чтобы снести
+var wall_t := 0.0             # сколько держим клавишу стены
+var mark := {}                 # метка стройки: cell, ok, own, hot, hold
+var raze_t := 0.0             # сколько держим ПКМ на своей постройке
+var raze_at := Vector2i.ZERO
+var built := Vector2i.ZERO    # куда поставили последнюю стену, пока держим клавишу
 var walls := {}                # клетки, занятые постройками
 
 
@@ -304,10 +310,56 @@ func peer_ready() -> void:
 
 
 func act(a: String) -> void:
+	if a in ["bar", "tur", "camp"] and not mark.is_empty():
+		built = mark.cell
+		a += ":%d:%d" % [mark.cell.x, mark.cell.y]
 	if sim:
 		sim.action(my_id, a)
 	else:
 		rpc_id(1, "rcv_action", a)
+
+
+## Что сейчас под прицелом: место для стройки или своя постройка. ПКМ держат, чтобы снести
+func _mark(delta: float, busy: bool) -> void:
+	var p := me_arr()
+	mark = {}
+	if busy or p.is_empty() or int(p[Defs.P_ST]) != 0 or float(p[Defs.P_LIFT]) != 0.0 or not hack.is_empty() or quest_ui.kind != "":
+		raze_t = 0.0
+		return
+	var pos := Vector2(p[Defs.P_X], p[Defs.P_Y])
+	var z := int(p[Defs.P_Z])
+	var c := Sim.aim_cell(pos, local_aim, 1.8 if touch else Sim.REACH)
+	var ok := Sim.can_place(maps[z], pos, c)
+	var own := false
+	var st: PackedFloat32Array = snap.st
+	for k in range(0, st.size(), 7):
+		if int(st[k + 3]) == z and floori(st[k + 1]) == c.x and floori(st[k + 2]) == c.y:
+			ok = false
+			own = int(st[k + 6]) == int(p[Defs.P_COL])
+	for q in snap.pl:
+		if int(q[Defs.P_Z]) == z and floori(q[Defs.P_X]) == c.x and floori(q[Defs.P_Y]) == c.y:
+			ok = false
+	var hot := not touch and (Settings.down(KEY_R) or Settings.down(KEY_T))
+	# снос: держим ПКМ на одной и той же постройке
+	if own and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not touch:
+		if c != raze_at:
+			raze_t = 0.0
+		raze_at = c
+		raze_t += delta
+		if raze_t >= RAZE:
+			raze_t = -0.6      # ждём, пока хост уберёт постройку
+			act("raze:%d:%d" % [c.x, c.y])
+	else:
+		raze_t = 0.0
+	var sk: PackedByteArray = p[Defs.P_SK]
+	var can := int(p[Defs.P_SCRAP]) >= maxi(1, 4 - (int(sk[Defs.skill_index("build")]) if sk.size() > 0 else 0))
+	if not own and not can:
+		return
+	mark = {"cell": c, "ok": ok, "own": own, "hot": hot, "hold": clampf(raze_t / RAZE, 0.0, 1.0)}
+	# держишь клавишу стены и ведёшь прицелом — стены встают одна за другой
+	wall_t = wall_t + delta if not touch and Settings.down(KEY_R) else 0.0
+	if ok and can and c != built and wall_t > 0.25:
+		act("bar")
 
 
 func me_arr() -> Array:
@@ -339,6 +391,7 @@ func _process(delta: float) -> void:
 			local_aim = touch.aim_point(Vector2(tm[Defs.P_X], tm[Defs.P_Y]), snap.en, int(tm[Defs.P_Z]))
 	else:
 		local_aim = view.screen_to_world(view.get_local_mouse_position())
+	_mark(delta, menu)
 	var inp := _gather_input()
 	if sim:
 		if not running:
@@ -464,7 +517,7 @@ func _snap_for(pid: int) -> Dictionary:
 	d.bu = near.call(raw.bu, 6, 38.0)
 	if snap_n % 5 == 0:
 		d.it = near.call(raw.it, 4, 40.0)
-		d.st = near.call(raw.st, 6, 40.0)
+		d.st = near.call(raw.st, 7, 40.0)
 	else:
 		d.erase("it")
 		d.erase("st")
@@ -1029,7 +1082,7 @@ func rcv_snap(packed: PackedByteArray, raw_size: int) -> void:
 		return
 	if s.has("st"):
 		walls.clear()
-		for i in range(0, s.st.size(), 6):
+		for i in range(0, s.st.size(), 7):
 			walls[Sim._k(int(s.st[i + 3]), floori(s.st[i + 1]), floori(s.st[i + 2]))] = true
 	for k in ["it", "st"]:
 		if not s.has(k):

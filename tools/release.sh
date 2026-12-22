@@ -3,7 +3,7 @@
 # Raise config/version in project.godot and run build.sh first.
 #   bash tools/release.sh            prepare only
 #   bash tools/release.sh publish    prepare and publish on GitHub
-set -e
+set -eo pipefail
 cd "$(dirname "$0")/.."; CFG=scripts/update_cfg.gd; KEY=tools/update-key/private.pem; OUT=dist/release
 REPO=$(sed -n 's/^const REPO := "\([^"]*\)".*/\1/p' $CFG); VER=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
 [ -n "$REPO" ] || { echo "Set REPO in $CFG: owner/repository"; exit 1; }
@@ -37,7 +37,8 @@ field(){ node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console
 API=https://api.github.com/repos/$REPO/releases
 NOTES=$(cat tools/release-notes.md)
 # stays a draft until every file is uploaded, so players never see half a release
-ID=$(VER=$VER NOTES=$NOTES node -p 'JSON.stringify({tag_name:"v"+process.env.VER,target_commitish:"main",name:"Starless Dawn "+process.env.VER,body:process.env.NOTES,draft:true})' | api -X POST -d @- $API | field id)
+BODY=$(VER=$VER NOTES=$NOTES node -p 'JSON.stringify({tag_name:"v"+process.env.VER,target_commitish:"main",name:"Starless Dawn "+process.env.VER,body:process.env.NOTES,draft:true})')
+ID=$(api -X POST -d "$BODY" $API | field id); [ -n "$ID" ] && [ "$ID" != undefined ]
 for f in $OUT/*; do
   echo "uploading $(basename "$f")"
   api -X POST -H "Content-Type: application/octet-stream" -T "$f" "https://uploads.github.com/repos/$REPO/releases/$ID/assets?name=$(basename "$f")" > /dev/null

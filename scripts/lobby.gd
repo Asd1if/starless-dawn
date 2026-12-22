@@ -23,6 +23,7 @@ var gen_seed := -1
 var gen_out := {}
 var t := 0.0
 var sure := false
+var show_code := false    # код комнаты закрыт точками, чтобы не светить его на стриме
 
 
 func _ready() -> void:
@@ -253,6 +254,32 @@ func _edit(tx: String, hint: String, fs := 18) -> LineEdit:
 	return e
 
 
+## Кнопка-глазик: прячет код за точками и показывает его
+func _eye(e: LineEdit) -> Button:
+	e.secret = not show_code
+	e.secret_character = "•"
+	var b := _button("", func(): pass, 16)
+	b.custom_minimum_size = Vector2(46, 0)
+	b.tooltip_text = "Показать или скрыть код"
+	b.pressed.connect(func():
+		show_code = not show_code
+		e.secret = not show_code
+		b.queue_redraw())
+	b.draw.connect(func():
+		var c := b.size * 0.5
+		var col := ACC if show_code else DIM
+		# глаз из «пикселей», как всё в игре
+		var pic := ["...#####...", ".##.....##.", "#...###...#", "#...###...#", "#...###...#", ".##.....##.", "...#####..."]
+		for y in 7:
+			for x in 11:
+				if pic[y][x] == "#":
+					b.draw_rect(Rect2(c + Vector2(x - 5.5, y - 3.5) * 2.0, Vector2(2, 2)), col)
+		if not show_code:
+			for k in range(-5, 6):
+				b.draw_rect(Rect2(c + Vector2(k * 2 - 2, -k * 2 - 1), Vector2(4, 2)), TXT))
+	return b
+
+
 func _row(sep := 8) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", sep)
@@ -275,6 +302,7 @@ func _title(tx: String) -> void:
 func _go(s: String) -> void:
 	Net.trying = {}
 	sure = false
+	show_code = false
 	screen = s
 	set_status("")
 	drawn_sig = ""
@@ -294,6 +322,7 @@ func refresh() -> void:
 	var conn := Net.connected and not Net.is_solo
 	if conn and screen != "room":
 		screen = "room"
+		show_code = false
 		set_status("")
 	elif not conn and screen == "room":
 		screen = "main"
@@ -371,7 +400,10 @@ func _s_join() -> void:
 	body.add_child(_label("Код присылает тот, кто создал комнату.", 15, DIM))
 	var e := _edit("", "XXXX-XXXX-XXXX-XXXX", 26)
 	e.max_length = 40
-	body.add_child(e)
+	var cr := _row()
+	cr.add_child(_wide(e))
+	cr.add_child(_eye(e))
+	body.add_child(cr)
 	var go := func(_tx := ""):
 		Net.save_profile()
 		var err := Net.join_text(e.text)
@@ -595,6 +627,7 @@ func _s_room() -> void:
 		e.editable = false
 		e.add_theme_color_override("font_uneditable_color", ACC)
 		r.add_child(_wide(e))
+		r.add_child(_eye(e))
 		var b := _button("Скопировано" if copied > 0.0 else "Копировать", func():
 			DisplayServer.clipboard_set(Net.room_code)
 			copied = 2.0

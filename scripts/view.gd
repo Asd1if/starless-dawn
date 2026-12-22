@@ -388,6 +388,7 @@ func _draw_all() -> void:
 		_draw_room_names(s)
 		return
 	_draw_leap_mark()
+	_draw_build_mark()
 	if zone > 0 and not forge().is_empty():
 		ForgeView.over(self, s)
 	_draw_players(s)
@@ -601,7 +602,7 @@ func _draw_actors() -> void:
 		if int(en[k + 3]) == zone and int(en[k + 5]) == 0 and vr.has_point(Vector2(en[k + 1], en[k + 2])):
 			list.append([en[k + 2], 1, k])
 	var st: PackedFloat32Array = s.st
-	for k in range(0, st.size(), 6):
+	for k in range(0, st.size(), 7):
 		if int(st[k + 3]) == zone:
 			list.append([st[k + 2], 2, k])
 	var ev: PackedFloat32Array = s.get("ev", PackedFloat32Array())
@@ -1062,7 +1063,7 @@ func _compute_light(s: Dictionary, g: Grid) -> void:
 				if e.age < 0.15:
 					L.append([Vector2(e.x1, e.y1), 3.0, (Color(1, 0.2, 0.2) if int(e.k) == 4 else Color(0.3, 0.9, 1.0)), Vector2.RIGHT, 0.0])
 	var stl: PackedFloat32Array = s.st
-	for k in range(0, stl.size(), 6):
+	for k in range(0, stl.size(), 7):
 		if int(stl[k]) == 2 and int(stl[k + 3]) == zone:
 			L.append([Vector2(stl[k + 1], stl[k + 2]), 7.5, Color(1.0, 0.55, 0.20) * (0.85 + 0.15 * sin(t * 13.0 + k)), Vector2.RIGHT, 0.0])
 	if zone == 0 and int(s.cp.st) >= 3:
@@ -1427,6 +1428,29 @@ func _draw_fx() -> void:
 					_text_c(sp.x, sp.y, e.text, col, HUD_FS)
 
 
+## Метка стройки: уголки вокруг клетки, куда встанет постройка, или кольцо сноса на своей
+func _draw_build_mark() -> void:
+	var m: Dictionary = game.mark
+	if m.is_empty():
+		return
+	var a := w2s(Vector2(m.cell))
+	var b := w2s(Vector2(m.cell) + Vector2.ONE)
+	var col := Color(0.55, 1.0, 0.65) if m.ok else Color(1.0, 0.40, 0.32)
+	col.a = 0.95 if m.hot else 0.42
+	if m.own:
+		col = Color(1.0, 0.78, 0.35, 0.9)
+	var l := (b.x - a.x) * 0.28
+	for q in [[a, 1, 1], [Vector2(b.x, a.y), -1, 1], [Vector2(a.x, b.y), 1, -1], [b, -1, -1]]:
+		draw_line(q[0], q[0] + Vector2(l * q[1], 0), col, 2.0)
+		draw_line(q[0], q[0] + Vector2(0, l * q[2]), col, 2.0)
+	if m.own:
+		var c := (a + b) * 0.5
+		if m.hold > 0.0:
+			draw_arc(c, cw * 0.75, -PI / 2, -PI / 2 + TAU * m.hold, 28, Color(1.0, 0.45, 0.30), 4.0)
+		elif not Settings.touch:
+			_text_c(c.x, b.y + 15, "держи ПКМ: снести", col, 12)
+
+
 ## Куда приземлишься, если нажать рывок у воды
 func _draw_leap_mark() -> void:
 	if zone != 0 or me.is_empty() or int(me[Defs.P_ST]) != 0 or float(me[Defs.P_DCD]) > 0.0 or float(me[Defs.P_LIFT]) != 0.0:
@@ -1438,7 +1462,9 @@ func _draw_leap_mark() -> void:
 	dir = dir.normalized()
 	var sk: PackedByteArray = me[Defs.P_SK]
 	var rank := int(sk[Defs.skill_index("dash")]) if sk.size() > 0 else 0
-	var far := Sim.leap_dist(game.maps[0], pos, dir, 9.0 + rank, int(game.cfg.get("planet", 0)))
+	if sk.size() > 0 and rank == 0:
+		return
+	var far := Sim.leap_dist(game.maps[0], pos, dir, 9.0 + maxi(0, rank - 1), int(game.cfg.get("planet", 0)))
 	if far <= 0.0:
 		return
 	# показываем, только когда берег уже рядом

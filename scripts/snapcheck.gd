@@ -16,7 +16,7 @@ static func ok(s, zones: int) -> bool:
 		return false
 	if s.has("it") and not _list(s.it, 4, 6000, 0, Defs.ITEM_NAMES.size(), zones):
 		return false
-	if s.has("st") and not _list(s.st, 6, 3000, 0, 3, zones):
+	if s.has("st") and not _list(s.st, 7, 3000, 0, 3, zones):
 		return false
 	if s.has("ev") and not _list(s.ev, 6, 400, 0, Happen.NAMES.size(), zones):
 		return false

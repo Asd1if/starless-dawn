@@ -287,7 +287,7 @@ func climate(p: Dictionary, dt: float) -> void:
 	match planet:
 		1: k = 1.35 if sim.night else 0.80
 		2: k = 0.35 if sim.night else 1.05
-		3: k = 0.90
+		3: k = 0.72     # костров здесь нет, поэтому фильтра хватает дольше
 	k *= 1.0 + weather
 	p.temp = maxf(0.0, p.temp - k * (1.0 - 0.16 * sim.rk(p, "thermal")) * dt)
 	if p.temp <= 0.0:
