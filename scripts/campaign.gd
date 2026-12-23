@@ -44,7 +44,7 @@ func setup(s: Sim, planet_: int) -> void:
 	for c in sim.world.parts:
 		_goal(0, 15, Vector2(c) + Vector2(0.5, 0.5), 0, Vector2(c))
 		_guard(Vector2(c), 3)
-	# остальные детали лежат в хранилищах бункеров; на карте их с запасом
+	# остальные детали лежат в хранилищах бункеров; лишних на карте нет
 	var far := range(mini(Quest.SEA, sim.hatches.size()))
 	far.sort_custom(func(a, b): return sim.hatches[a].distance_to(Vector2i(sim.world.spawn)) > sim.hatches[b].distance_to(Vector2i(sim.world.spawn)))
 	for i in mini(Loot.PARTS_MAP - sim.world.parts.size(), far.size()):
@@ -288,7 +288,7 @@ func climate(p: Dictionary, dt: float) -> void:
 		1: k = 1.35 if sim.night else 0.80
 		2: k = 0.35 if sim.night else 1.05
 		3: k = 0.72     # костров здесь нет, поэтому фильтра хватает дольше
-	k *= 1.0 + weather
+	k *= 0.8 * (1.0 + weather)     # карта большая, до укрытия идти дольше
 	p.temp = maxf(0.0, p.temp - k * (1.0 - 0.16 * sim.rk(p, "thermal")) * dt)
 	if p.temp <= 0.0:
 		sim._hurt_player(p, 4.0 * dt, true)

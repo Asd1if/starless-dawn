@@ -2,8 +2,9 @@ class_name WorldGen
 extends RefCounted
 ## Генератор карт. Одинаковый сид даёт одинаковую карту на всех клиентах.
 
-const W := 300
-const H := 300
+const W := 380
+const H := 380
+const OLD := 300            # сторона карты до версии 1.4: такие сохранения ещё открываются
 
 static var _cache_seed := -1
 static var _cache: Dictionary = {}
@@ -148,7 +149,7 @@ static func _generate(world_id: int) -> Dictionary:
 		var rw := rng.randi_range(6, 12)
 		var rh := rng.randi_range(5, 9)
 		var rr := Rect2i(rng.randi_range(10, W - rw - 10), rng.randi_range(10, H - rh - 10), rw, rh)
-		if _overlaps(taken, rr.grow(4)) or _bad_count(g, rr) > 3:
+		if _overlaps(taken, rr.grow(9 if tries < 400 else 4)) or _bad_count(g, rr) > 3:
 			continue
 		taken.append(rr.grow(2))
 		_place_ruin(g, rr, rng, loot)
@@ -160,11 +161,11 @@ static func _generate(world_id: int) -> Dictionary:
 	while hatches.size() < Quest.SEA and tries < 9000:
 		tries += 1
 		var p := Vector2i(rng.randi_range(20, W - 21), rng.randi_range(14, H - 18))
-		if p.distance_to(crash) < 28:
+		if p.distance_to(crash) < 36:
 			continue
 		var ok := true
 		for q in hatches:
-			if p.distance_to(q) < 66 - tries / 300:
+			if p.distance_to(q) < 86 - tries / 240:
 				ok = false
 				break
 		if not ok or _overlaps(taken, house_rect(p, hatches.size()).grow(3)) or _bad_count(g, house_rect(p, hatches.size()).grow(1)) > 10 + tries / 40:
@@ -181,14 +182,14 @@ static func _generate(world_id: int) -> Dictionary:
 	var quest := _place_quest(g, planet, rng, taken, spots)
 	if planet == 0:
 		hatches.append(sea.hatch)
-	var stations: Array = _spots(g, 6, 58.0, spots, rng, taken)
+	var stations: Array = _spots(g, 6, 74.0, spots, rng, taken)
 	for c in stations:
 		_clearing(g, c, 2, Defs.T.PAD, rng)
 		g.put(c.x, c.y, Defs.T.STATION_OFF)
-	var parts: Array = _spots(g, 3, 45.0, [pad, crash], rng, taken)
+	var parts: Array = _spots(g, Loot.PARTS_TOP, 60.0, [pad, crash], rng, taken)
 	for c in parts:
 		_debris(g, c, rng)
-	var fuels: Array = _spots(g, Loot.FUEL_MAP, 34.0, [pad, crash] + parts, rng, taken)
+	var fuels: Array = _spots(g, Loot.FUEL_MAP, 50.0, [pad, crash] + parts, rng, taken)
 	for c in fuels:
 		_clearing(g, c, 1, Defs.T.PEBBLES, rng)
 
@@ -270,6 +271,7 @@ static func _generate(world_id: int) -> Dictionary:
 
 	_raise_cliffs(g)
 	_place_crystals(g, rng)
+	_sure(g, start, [[parts, Loot.PARTS_TOP], [fuels, Loot.FUEL_MAP]], rng)
 	return {"grid": g, "spawn": spawn, "crash": Vector2(crash) + Vector2(0.5, 0.5), "hatches": hatches, "loot": loot, "ruins": ruins, "bridges": bridges, "pad": pad, "stations": stations, "parts": parts, "fuels": fuels, "planet": planet, "quest": quest}
 
 
@@ -558,7 +560,7 @@ static func _place_pad(g: Grid, crash: Vector2i, rng: RandomNumberGenerator, tak
 	for k in 400:
 		var p := Vector2i(rng.randi_range(30, W - 31), rng.randi_range(30, H - 31))
 		var d := p.distance_to(crash)
-		if d < 75.0 or d > 140.0 or _overlaps(taken, Rect2i(p - Vector2i(9, 7), Vector2i(19, 15))):
+		if d < 95.0 or d > 178.0 or _overlaps(taken, Rect2i(p - Vector2i(9, 7), Vector2i(19, 15))):
 			continue
 		var bad := _bad_count(g, Rect2i(p - Vector2i(9, 7), Vector2i(19, 15)))
 		if bad < bb:
@@ -612,12 +614,35 @@ static func _spots(g: Grid, n: int, gap: float, avoid: Array, rng: RandomNumberG
 			if p.distance_to(q) < need:
 				ok = false
 		for q in avoid:
-			if p.distance_to(q) < minf(need, 26.0):
+			if p.distance_to(q) < minf(need, 33.0):
 				ok = false
 		if ok:
 			out.append(p)
 			taken.append(Rect2i(p - Vector2i(4, 4), Vector2i(9, 9)))
 	return out
+
+
+## Запасных деталей и канистр нет, поэтому каждая обязана лежать там, куда можно дойти.
+## lists: [[места, сколько нужно], ...]; недоступные и недостающие получают новое место
+static func _sure(g: Grid, start: Vector2i, lists: Array, rng: RandomNumberGenerator) -> void:
+	var ok := g.reach(start)
+	var all: Array = []
+	for q in lists:
+		for i in range(q[0].size() - 1, -1, -1):
+			if ok[q[0][i].y * W + q[0][i].x] == 0:
+				q[0].remove_at(i)
+		all.append_array(q[0])
+	for q in lists:
+		var tries := 0
+		while q[0].size() < q[1] and tries < 20000:
+			tries += 1
+			var p := Vector2i(rng.randi_range(18, W - 19), rng.randi_range(18, H - 19))
+			if ok[p.y * W + p.x] == 0 or not _dry(g.at(p.x, p.y)) or p.distance_to(start) < 36.0:
+				continue
+			if all.any(func(c): return p.distance_to(c) < 40.0 - tries / 500.0):
+				continue
+			q[0].append(p)
+			all.append(p)
 
 
 ## Середина крупных скал поднимается вторым ярусом
@@ -639,8 +664,8 @@ static func _raise_cliffs(g: Grid) -> void:
 ## Кристаллы у подножия скал: светятся, при разрушении дают энергию
 static func _place_crystals(g: Grid, rng: RandomNumberGenerator) -> void:
 	var n := 0
-	for k in 6000:
-		if n >= 70:
+	for k in 10000:
+		if n >= 110:
 			return
 		var x := rng.randi_range(6, W - 7)
 		var y := rng.randi_range(6, H - 7)
@@ -945,7 +970,7 @@ static func _place_quest(g: Grid, planet: int, rng: RandomNumberGenerator, taken
 	var T := Defs.T
 	match planet:
 		0:
-			var tw := _spots(g, 3, 95.0, spots, rng, taken)
+			var tw := _spots(g, 3, 120.0, spots, rng, taken)
 			for c in tw:
 				_clearing(g, c, 4, T.PEBBLES, rng)
 				_clearing(g, c, 2, T.PAD, rng)
@@ -961,7 +986,7 @@ static func _place_quest(g: Grid, planet: int, rng: RandomNumberGenerator, taken
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
 					g.put(c.x + dx, c.y + dy, T.DRILL)
-			var rods := _spots(g, 3, 70.0, [c], rng, taken)
+			var rods := _spots(g, 3, 90.0, [c], rng, taken)
 			for r in rods:
 				_clearing(g, r, 2, T.BURNT, rng)
 			return {"drill": c, "rods": rods, "targets": [c + Vector2i(0, 9)] + rods}
@@ -985,7 +1010,7 @@ static func _big_spot(g: Grid, sz: Vector2i, rng: RandomNumberGenerator, taken: 
 	for i in 2500:
 		var c := Vector2i(rng.randi_range(26, W - 27), rng.randi_range(26, H - 27))
 		var r := Rect2i(c - sz / 2, sz)
-		if _overlaps(taken, r) or c.distance_to(Vector2i(W / 2, H / 2)) < 50:
+		if _overlaps(taken, r) or c.distance_to(Vector2i(W / 2, H / 2)) < 64:
 			continue
 		var bad := _bad_count(g, r)
 		if bad < bb:
@@ -1119,7 +1144,7 @@ static func packed_ok(m) -> bool:
 		for t in q[2]:
 			if t >= Defs.TILES.size():
 				return false
-	return all[0].get("hatches") is Array and all[0].hatches.size() == all.size() - 1 and all[0].grid[0] == W and all[0].grid[1] == H
+	return all[0].get("hatches") is Array and all[0].hatches.size() == all.size() - 1 and all[0].grid[0] == all[0].grid[1] and (all[0].grid[0] == W or all[0].grid[0] == OLD)
 
 
 static func _forge_ok(f, w: int, h: int) -> bool:

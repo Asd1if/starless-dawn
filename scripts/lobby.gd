@@ -569,7 +569,7 @@ func _planet_row() -> void:
 
 
 func _s_map() -> void:
-	_title("КАРТА 300×300")
+	_title("КАРТА %d×%d" % [WorldGen.W, WorldGen.H])
 	var pr := _map_preview(330)
 	pr.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	body.add_child(pr)

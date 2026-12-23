@@ -88,8 +88,6 @@ func buttons() -> Dictionary:
 				"gun": [Vector2(66, 62), 40.0, "", ""], "bag": [Vector2(w - 264, h - 58), 32.0, "Вещи", ""],
 				"dash": [Vector2(w - 94, h - 264), 42.0, "Рывок", "dash"],
 				"skills": [Vector2(w - 160, 42), 25.0, "Навык", ""], "map": [Vector2(w - 98, 42), 25.0, "Карта", ""], "pause": [Vector2(w - 36, 42), 25.0, "II", ""]}
-			if not _open("dash"):
-				b.erase("dash")
 			if hint != "":
 				b["use"] = [Vector2(w - 254, h - 222), 46.0, "E", "interact"]
 			if popup == "gun":

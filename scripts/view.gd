@@ -1462,9 +1462,7 @@ func _draw_leap_mark() -> void:
 	dir = dir.normalized()
 	var sk: PackedByteArray = me[Defs.P_SK]
 	var rank := int(sk[Defs.skill_index("dash")]) if sk.size() > 0 else 0
-	if sk.size() > 0 and rank == 0:
-		return
-	var far := Sim.leap_dist(game.maps[0], pos, dir, 9.0 + maxi(0, rank - 1), int(game.cfg.get("planet", 0)))
+	var far := Sim.leap_dist(game.maps[0], pos, dir, 9.0 + rank, int(game.cfg.get("planet", 0)))
 	if far <= 0.0:
 		return
 	# показываем, только когда берег уже рядом

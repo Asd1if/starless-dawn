@@ -20,22 +20,23 @@ var fall: Array = []        # падающие подарки звездопад
 
 func setup(s: Sim) -> void:
 	sim = s
-	var ok := _reach()
 	var g: Grid = sim.maps[0]
+	var ok := g.reach(Vector2i(sim.world.spawn))
+	# сначала ищем место подальше от всего остального, потом соглашаемся и поближе
 	var crash: Vector2 = sim.world.spawn
 	var plan := {TELE: 4, ROBOT: 3, ALTAR: 3, SIREN: 2, DIG: 8, SLOT: 3, LAIR: 1}
 	if sim.mode != "coop":
 		plan.erase(LAIR)
 	for kind in plan:
 		var left: int = plan[kind]
-		for i in 900:
+		for i in 1500:
 			if left <= 0:
 				break
 			var c := Vector2i(sim.rng.randi_range(14, g.w - 15), sim.rng.randi_range(14, g.h - 15))
 			if ok[c.y * g.w + c.x] == 0 or not _open(c):
 				continue
 			var p := Vector2(c) + Vector2(0.5, 0.5)
-			if p.distance_to(crash) < (60.0 if kind == LAIR else 16.0) or p.distance_to(sim.camp.pad) < 13.0 or not _free(p, 9.0, 55.0 if kind == TELE else 28.0, kind):
+			if p.distance_to(crash) < (76.0 if kind == LAIR else 22.0) or p.distance_to(sim.camp.pad) < 13.0 or not _free(p, 24.0 - i / 100.0, 70.0 if kind == TELE else 42.0, kind):
 				continue
 			_add(kind, p, 0)
 			left -= 1
@@ -53,26 +54,6 @@ func _add(kind: int, pos: Vector2, zone: int) -> Dictionary:
 	return q
 
 
-## Куда вообще можно дойти от корабля
-func _reach() -> PackedByteArray:
-	var g: Grid = sim.maps[0]
-	var ok := PackedByteArray()
-	ok.resize(g.w * g.h)
-	var s: Vector2 = sim.world.spawn
-	var st := PackedInt32Array([floori(s.y) * g.w + floori(s.x)])
-	ok[st[0]] = 1
-	var i := 0
-	while i < st.size():
-		var c := st[i]
-		i += 1
-		for d in [1, -1, g.w, -g.w]:
-			var n: int = c + d
-			if n >= 0 and n < ok.size() and ok[n] == 0 and g.walkable(n % g.w, n / g.w):
-				ok[n] = 1
-				st.append(n)
-	return ok
-
-
 func _open(c: Vector2i) -> bool:
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
@@ -84,7 +65,10 @@ func _open(c: Vector2i) -> bool:
 
 func _free(p: Vector2, r: float, same: float, kind: int) -> bool:
 	for h in sim.hatches:
-		if Vector2(h).distance_to(p) < 11.0:
+		if Vector2(h).distance_to(p) < maxf(11.0, r):
+			return false
+	for q in sim.camp.goals:
+		if q.pos.distance_to(p) < r * 0.8:
 			return false
 	for q in spots:
 		if q.zone == 0 and q.pos.distance_to(p) < (same if q.kind == kind else r):

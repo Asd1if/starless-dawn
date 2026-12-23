@@ -289,7 +289,7 @@ func action(pid: int, a: String) -> void:
 				p.dash_t = 0.16
 				p.leap = 0.0
 				if p.zone == 0:
-					var far := leap_dist(maps[0], p.pos, p.dash_dir, 9.0 + up(p, "dash"), camp.planet)
+					var far := leap_dist(maps[0], p.pos, p.dash_dir, 9.0 + rk(p, "dash"), camp.planet)
 					if far > 0.0 and not _leap_hits_struct(p.pos, p.dash_dir, far):
 						# перелёт через воду
 						p.dash_t = far / 24.0
@@ -516,7 +516,7 @@ func _leap_hits_struct(from: Vector2, dir: Vector2, far: float) -> bool:
 
 
 func _dash_cd(p: Dictionary) -> float:
-	return 1.8 * (1.0 - 0.12 * up(p, "dash"))
+	return 1.8 * (1.0 - 0.12 * rk(p, "dash"))
 
 
 func _buy(p: Dictionary, id: String) -> void:

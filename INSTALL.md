@@ -56,7 +56,7 @@ All keys can be changed in the settings.
 |---|---|
 | W A S D | move |
 | Mouse | aim and fire |
-| Space | dash * |
+| Space | dash |
 | E | interact, hold for longer actions |
 | Q | shield * |
 | F | eat |

@@ -10,8 +10,8 @@ const HINT_OF := {
 	Defs.T.CRYSTAL: "Кристалл: расстреляй, внутри энергия", Defs.T.TERM: "[E] Взломать терминал", Defs.T.MED: "[E] Лечение", Defs.T.CRACK: "Стена треснула — стреляй!",
 }
 
-const HELP := [["WASD", "движение"], ["ЛКМ", "огонь"], ["Пробел", "рывок (навык)"], ["E", "действие, поднять"], ["1–3, колесо", "оружие"], ["Q", "щит (навык)"],
-	["F", "съесть еду"], ["R", "стена, можно вести"], ["T", "турель"], ["ПКМ", "держать: снести своё"], ["G", "костёр (Криос)"], ["C", "дрон (навык)"], ["L", "фонарик"], ["Y", "бросить оружие"], ["U", "бросить патроны"], ["Shift+U", "бросить половину"], ["X", "стимулятор"], ["K", "навыки"], ["M", "карта"], ["Колёсико", "метка другу"], ["Esc", "меню"], ["F1", "эта подсказка"]]
+const HELP := [["WASD", "движение"], ["ЛКМ", "огонь"], ["Пробел", "рывок"], ["E", "действие, поднять"], ["1–3, колесо", "оружие"], ["Q", "щит"],
+	["F", "съесть еду"], ["R", "стена, можно вести"], ["T", "турель"], ["ПКМ", "держать: снести своё"], ["G", "костёр"], ["C", "дрон"], ["L", "фонарик"], ["Y", "бросить оружие"], ["U", "бросить патроны"], ["Shift+U", "бросить половину"], ["X", "стимулятор"], ["K", "навыки"], ["M", "карта"], ["Колёсико", "метка другу"], ["Esc", "меню"], ["F1", "эта подсказка"]]
 
 var v                        # view.gd
 var skill_rects: Array = []
@@ -317,9 +317,8 @@ func _draw_keys(y: float) -> void:
 		["K", "навыки", true, "очков: %d" % int(p[Defs.P_SP]) if int(p[Defs.P_SP]) > 0 else ""],
 		["M", "карта", true, ""],
 	]
-	var lock := {"Пробел": "dash", "Q": "shield", "C": "drone", "G": "camp"}
 	for a in list:
-		if lock.has(a[0]) and not Defs.unlocked(lock[a[0]], sk, int(game.cfg.get("planet", 0))):
+		if not _has_act(a[0], sk):
 			continue
 		var on: bool = a[2]
 		if a[0] == "Y" or a[0] == "U":
@@ -1068,14 +1067,22 @@ func skill_at(pos: Vector2) -> String:
 	return ""
 
 
+## Приём с этой клавишей уже есть у игрока? Закрытые нигде не показываем, пока не откроются
+func _has_act(key: String, sk: PackedByteArray) -> bool:
+	var lock := {"Q": "shield", "C": "drone", "G": "camp"}
+	return not lock.has(key) or Defs.unlocked(lock[key], sk, int(game.cfg.get("planet", 0)))
+
+
 func _draw_help() -> void:
+	var sk: PackedByteArray = me[Defs.P_SK] if not me.is_empty() else PackedByteArray()
+	var list := HELP.filter(func(a): return _has_act(a[0], sk))
 	var w := 790.0
 	var r := Rect2((size.x - w) * 0.5, size.y * 0.5 + 20, w, 214)
 	_panel(r, C_ACC)
-	for i in HELP.size():
+	for i in list.size():
 		var p := r.position + Vector2(18 + (i / 8) * 248, 26 + (i % 8) * 21)
-		_text(p, key_name(HELP[i][0]), C_ACC, 13)
-		_text(p + Vector2(92, 0), HELP[i][1], C_TXT, 13)
+		_text(p, key_name(list[i][0]), C_ACC, 13)
+		_text(p + Vector2(92, 0), list[i][1], C_TXT, 13)
 	_text_c(size.x * 0.5, r.end.y - 14, "Днём ищи бункеры: оружие, еда, кислород. Ночью приходит рейд.", C_DIM, 13)
 
 

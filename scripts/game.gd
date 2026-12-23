@@ -373,7 +373,7 @@ func me_arr() -> Array:
 
 func _process(delta: float) -> void:
 	if Net.debug.has("shot"):
-		show_help = false
+		show_help = Net.debug.get("ui", "") == "help"
 	_sound(delta)
 	help_t -= delta
 	card_t -= delta

@@ -104,6 +104,8 @@ static func apply(sim: Sim, d: Dictionary) -> void:
 	var saved := {}
 	var low := 99
 	for p in d.players:
+		if p.sk.has("dash"):     # раньше первое очко только открывало рывок, и уровней было больше
+			p.sk.dash = mini(p.sk.dash, Defs.SKILLS[Defs.skill_index("dash")].max)
 		saved[p.key] = p
 		low = mini(low, p.lvl)
 	if Net.is_solo and saved.size() == 1:
