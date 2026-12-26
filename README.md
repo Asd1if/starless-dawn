@@ -7,7 +7,7 @@ A co-op ASCII roguelike about astronauts stranded far from home. Scavenge by day
 ![Surface](docs/surface.png)
 
 - **Solo or co-op for up to 4**, plus PvP
-- **Four planets**, each with its own climate, enemies and bosses
+- **Seven planets**, each with its own climate, enemies and bosses
 - **Bunkers** with loot, quests and, in one of every three, a forge that upgrades your weapon while you keep it running
 - **Online by room code**: no server to rent, no ports to open
 - **Windows, Linux and Android** play together
@@ -51,7 +51,15 @@ To run from source, open `project.godot` in Godot and press F5.
 
 | Path | What is inside |
 |---|---|
-| `scripts/` | the whole game |
+| `scripts/core/` | start-up, the running game, tables, saves, settings |
+| `scripts/sim/` | rules: fights, campaign, quests, bosses, ship, loot |
+| `scripts/world/` | planet and bunker generators |
+| `scripts/view/` | drawing the world and the models |
+| `scripts/ui/` | HUD, lobby, menus, touch controls |
+| `scripts/audio/` | synthesised sounds and music |
+| `scripts/net/` | online play, checks of incoming data, updates |
+| `scripts/dev/` | a bot that plays the campaign by itself, for tests |
+| `shaders/`, `scenes/` | shaders and the start scene |
 | `art/`, `fonts/` | images and the font |
 | `tools/huts.js` | draws the buildings above the bunkers |
 | `tools/release.sh` | signs and publishes a release |

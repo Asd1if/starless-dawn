@@ -63,7 +63,7 @@ All keys can be changed in the settings.
 | X | stimulant |
 | C | drone * |
 | L | flashlight |
-| R / T / G | wall / turret (up to 4) / campfire (ice planet only) |
+| R / T / G | wall / turret (one at first, up to 5 with a skill) / campfire (ice planet only). R on a damaged building repairs it |
 | Right mouse button, hold | take down your own wall, turret or campfire, up to half the scrap comes back |
 | Y | drop weapon |
 | U, Shift+U | drop ammo, drop half |

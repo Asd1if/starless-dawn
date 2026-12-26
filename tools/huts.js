@@ -1,4 +1,4 @@
-// Рисует здания над бункерами по пикселям: карта высот + материалы -> art/huts.png (4 здания x 4 планеты) и art/hut_doors.png.
+// Рисует здания над бункерами по пикселям: карта высот + материалы -> art/huts.png (4 здания x 7 планет) и art/hut_doors.png.
 // Запуск: node tools/huts.js   (после этого Godot --import)
 const zlib=require('zlib'),fs=require('fs'),path=require('path');
 const W=255,D=180,M=15,TOP=112,CW=W+2*M,CH=TOP+D+18;
@@ -14,7 +14,7 @@ const R={conc:hex('12171d 232b32 3a444a 566062 78807c a3a89d d0d2c0'),pale:hex('
  flesh:hex('1a060e 360a18 5c1022 86182c b32c36 d8534a f39a7a'),bone:hex('2a2018 54432f 84704e b29c74 d8c79c f1e6c4 fffbe6'),
  dark:hex('05070a 0a0e12 11171c 1a2228 263037 35424a 4a5a62'),wood:hex('170f0b 2d1c12 48301d 67472b 8a643c b08a57 d6b981'),
  yel:hex('1e1608 4a340c 7d590f b28116 dda92a f6cd55 fff0a8'),sand:hex('1f1810 3c3020 5f4e34 85704c a89266 c9b486 e8d9b0')};
-const TURF=[hex('0a1610 12281a 1d3f26 2c5a32 437a40 68a052 a0cc6c'),hex('24303e 41566a 6d8aa0 9cb8c8 c4d9e2 e4f0f4 ffffff'),hex('0b0909 171211 261d1a 3a2b25 54403a 74594c a08070'),hex('120a18 241230 3c1d4e 5a2e70 7f4696 ab68bc d99be0')];
+const TURF=[hex('0a1610 12281a 1d3f26 2c5a32 437a40 68a052 a0cc6c'),hex('24303e 41566a 6d8aa0 9cb8c8 c4d9e2 e4f0f4 ffffff'),hex('0b0909 171211 261d1a 3a2b25 54403a 74594c a08070'),hex('120a18 241230 3c1d4e 5a2e70 7f4696 ab68bc d99be0'),hex('090c18 121a34 1e2c58 32488a 5478c0 84b4ea c8f0ff'),hex('071618 0e2c2e 184a48 287068 48a088 88cc9c e8c49a'),hex('18060a 340c12 5c161c 862830 b04840 d87c60 f8c49c')];
 const GL={cyan:hex('0c4a5c 1b93ac 55e2f2 c6fdff'),warm:hex('5c2f0c b0661a ffb63c fff0b0'),red:hex('5a0f12 b02420 ff5a3c ffd0a0'),yolk:hex('7a3208 c86a12 ffab30 fff0a0')};
 const names=['conc','pale','metal','rust','olive','olive2','flesh','bone','dark','wood','yel','sand','turf'];
 class B{
@@ -155,9 +155,9 @@ function png(w,h,buf){const raw=Buffer.alloc((w*4+1)*h);for(let y=0;y<h;y++)buf.
  const ch=(t,d)=>{const o=Buffer.alloc(d.length+12);o.writeUInt32BE(d.length,0);o.write(t,4);d.copy(o,8);o.writeUInt32BE(crc(o.subarray(4,8+d.length)),8+d.length);return o};
  const ih=Buffer.alloc(13);ih.writeUInt32BE(w,0);ih.writeUInt32BE(h,4);ih[8]=8;ih[9]=6;
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),ch('IHDR',ih),ch('IDAT',zlib.deflateSync(raw,{level:9})),ch('IEND',Buffer.alloc(0))])}
-const S=Buffer.alloc(CW*4*CH*4*4);
-for(let p=0;p<4;p++)for(let t=0;t<4;t++){const b=new B(p,t*11+3);HUT[t](b);const o=b.render();for(let y=0;y<CH;y++)o.copy(S,((p*CH+y)*CW*4+t*CW)*4,y*CW*4,(y+1)*CW*4)}
-const A=path.join(__dirname,'..','art');fs.writeFileSync(path.join(A,'huts.png'),png(CW*4,CH*4,S));
+const S=Buffer.alloc(CW*4*CH*TURF.length*4);
+for(let p=0;p<TURF.length;p++)for(let t=0;t<4;t++){const b=new B(p,t*11+3);HUT[t](b);const o=b.render();for(let y=0;y<CH;y++)o.copy(S,((p*CH+y)*CW*4+t*CW)*4,y*CW*4,(y+1)*CW*4)}
+const A=path.join(__dirname,'..','art');fs.writeFileSync(path.join(A,'huts.png'),png(CW*4,CH*TURF.length,S));
 // дверь: портал с тамбуром, створка отъехала вбок
 const dw=84,dh=74,DO=Buffer.alloc(dw*4*dh*4);
 ['conc','pale','olive','conc'].forEach((m,t)=>{const p=(x,y,c)=>{if(x<0||y<0||x>=dw||y>=dh)return;const i=(y*dw*4+x+t*dw)*4;DO[i]=c[0];DO[i+1]=c[1];DO[i+2]=c[2];DO[i+3]=255};

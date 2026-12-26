@@ -4,7 +4,7 @@
 #   bash tools/release.sh            prepare only
 #   bash tools/release.sh publish    prepare and publish on GitHub
 set -eo pipefail
-cd "$(dirname "$0")/.."; CFG=scripts/update_cfg.gd; KEY=tools/update-key/private.pem; OUT=dist/release
+cd "$(dirname "$0")/.."; CFG=scripts/net/update_cfg.gd; KEY=tools/update-key/private.pem; OUT=dist/release
 REPO=$(sed -n 's/^const REPO := "\([^"]*\)".*/\1/p' $CFG); VER=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
 [ -n "$REPO" ] || { echo "Set REPO in $CFG: owner/repository"; exit 1; }
 if [ ! -f $KEY ]; then

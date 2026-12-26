@@ -1,10 +1,16 @@
-- Bigger map: 380×380 instead of 300×300, with the same number of bunkers, ruins and events, so they are further apart
-- Exactly as many rocket parts and fuel cans as the rocket needs, all of them reachable on foot
-- Dash is available from the start; its skill now only improves it
-- Shield, drone and campfire show up in the action list and the F1 help only when you can use them
-- Climate drains 20% slower, because walks are longer
+- **Three new planets:** Voltara, Abyssal and Sanguina, seven in total, each with its own climate, quest, creatures and bosses
+- **Your ship:** between planets you walk around the Zarya and build it module by module, one from each planet
+- **Bunkers in the style of their planet,** with their own creatures and devices, and new ways in: a pit with a ladder, a hatch, a breach with a rope
+- **More bosses,** each with its own tricks; a random one comes every fifth night
+- **Seven new weapons:** boomerang, harpoon, vortex, acid gun, ricochet, mine layer and sonic horn
+- **Building:** R repairs a damaged wall, the refund depends on how damaged it is, one turret at first and up to five with a skill
+- Trees and mushrooms can be cut down
+- Smarter monsters, and they no longer appear on your screen: only nests hatch in view
+- More helmets, suits, packs, trails and ship looks
+- New music and sounds
+- Fixed walking into walls in multiplayer and several other bugs
 
-Saves from 1.3 still open and keep their old map. Online play needs the same version on both sides.
+Saves from 1.4 still open and keep their old map. Online play needs the same version on both sides.
 
 - **Windows:** `StarlessDawn.exe`
 - **Linux:** `StarlessDawn.AppImage`, or the `.pkg.tar.zst` package for Arch

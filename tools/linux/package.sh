@@ -48,4 +48,4 @@ command -v makepkg >/dev/null || exit 0
 cd $W; AS=; [ $(id -u) = 0 ] && { chown -R nobody $W; AS="runuser -u nobody --"; }
 $AS env HOME=$W PACKAGER="Starless Dawn" PKGDEST=$W PKGEXT=.pkg.tar.zst BUILDDIR=$W/b makepkg -f --nodeps --noconfirm 2>&1 | tail -4
 # makepkg lists every program of the build machine in .BUILDINFO: keep it out of the package
-for f in $W/*.pkg.tar.zst; do bsdtar --zstd --exclude .BUILDINFO -cf $P/dist/$(basename $f) @$f; echo "Linux: dist/$(basename $f)"; done
+for f in $W/*.pkg.tar.zst; do [ -f "$f" ] || { echo "pacman package: FAILED"; exit 1; }; bsdtar --zstd --exclude .BUILDINFO -cf $P/dist/$(basename $f) @$f; echo "Linux: dist/$(basename $f)"; done
