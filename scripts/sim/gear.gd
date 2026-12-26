@@ -52,7 +52,7 @@ static func mid(o: Dictionary) -> Vector2:
 
 
 ## Ближайший прибор под рукой: номер или -1
-static func near(b: Dictionary, pos: Vector2, sh := PackedFloat32Array()) -> int:
+static func near(b: Dictionary, pos: Vector2, sh := PackedFloat32Array(), want := Vector2.INF) -> int:
 	var best := -1
 	var bd := 9.0
 	var list := objs(b)
@@ -61,6 +61,8 @@ static func near(b: Dictionary, pos: Vector2, sh := PackedFloat32Array()) -> int
 		if o.k == DECOR or o.k == BUNK or not Ship.shown(o, sh):
 			continue
 		var d := pos - mid(o)
+		if want != Vector2.INF and mid(o).distance_to(want) > 0.3:
+			continue
 		if absf(d.x) < o.get("w", 1.6) and absf(d.y) < 1.9 and d.length() < bd:
 			bd = d.length()
 			best = i
@@ -80,11 +82,11 @@ func _drop(it: Array, o: Dictionary, zone: int, side := 0.0) -> void:
 
 # ------------------------------------------------------------------ кнопка E
 
-func use(p: Dictionary) -> bool:
+func use(p: Dictionary, want := Vector2.INF) -> bool:
 	if p.zone == 0 or p.zone > sim.bunkers.size():
 		return false
 	var b: Dictionary = sim.bunkers[p.zone - 1]
-	var i := near(b, p.pos, sim.ship.snap() if sim.ship else PackedFloat32Array())
+	var i := near(b, p.pos, sim.ship.snap() if sim.ship else PackedFloat32Array(), want)
 	if i < 0:
 		return false
 	var o: Dictionary = objs(b)[i]
@@ -328,9 +330,9 @@ static func model(o: Dictionary, state: int) -> String:
 	return m[clampi(state, 0, m.size() - 1)]
 
 
-static func hint(b: Dictionary, s: Dictionary, zone: int, pos: Vector2, p: Array) -> String:
+static func hint(b: Dictionary, s: Dictionary, zone: int, pos: Vector2, p: Array, want := Vector2.INF) -> String:
 	var sh: PackedFloat32Array = s.cp.get("sh", PackedFloat32Array())
-	var i := near(b, pos, sh)
+	var i := near(b, pos, sh, want)
 	if i < 0:
 		return ""
 	var o: Dictionary = objs(b)[i]

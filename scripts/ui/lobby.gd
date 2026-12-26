@@ -12,6 +12,9 @@ var demo_seed := -1
 var shade: Control
 var column: VBoxContainer
 var body: VBoxContainer
+var foot: VBoxContainer        # нижние кнопки: видны всегда, не прокручиваются
+var scroll: ScrollContainer
+var logo_box: VBoxContainer
 var status: Label
 var screen := "main"
 var drawn_sig := ""
@@ -40,23 +43,26 @@ func _ready() -> void:
 	logo.custom_minimum_size = Vector2(PANEL_W, 104)
 	logo.mouse_filter = MOUSE_FILTER_IGNORE
 	logo.draw.connect(func(): _draw_logo(logo))
-	column.add_child(logo)
+	logo_box = VBoxContainer.new()
+	logo_box.mouse_filter = MOUSE_FILTER_IGNORE
+	logo_box.add_child(logo)
+	logo_box.add_child(_gap(10))
+	column.add_child(logo_box)
 	get_tree().process_frame.connect(logo.queue_redraw)
-	column.add_child(_gap(10))
 	body = VBoxContainer.new()
 	body.add_theme_constant_override("separation", 9)
 	if Settings.touch:
-		# на телефоне длинные экраны прокручиваются пальцем
 		column.position = Vector2(48, 14)
-		var sc := ScrollContainer.new()
-		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		sc.size_flags_vertical = SIZE_EXPAND_FILL
-		sc.custom_minimum_size = Vector2(PANEL_W + 14, 0)
-		body.size_flags_horizontal = SIZE_EXPAND_FILL
-		sc.add_child(body)
-		column.add_child(sc)
-	else:
-		column.add_child(body)
+	# что не поместилось по высоте, прокручивается пальцем или колёсиком
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.size_flags_horizontal = SIZE_EXPAND_FILL
+	scroll.add_child(body)
+	column.add_child(scroll)
+	foot = VBoxContainer.new()
+	foot.custom_minimum_size = Vector2(PANEL_W, 0)
+	foot.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	column.add_child(foot)
 	status = _label("", 15, Color(1.0, 0.62, 0.45))
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.custom_minimum_size = Vector2(PANEL_W, 0)
@@ -78,7 +84,7 @@ func _process(dt: float) -> void:
 		position = Vector2.ZERO
 		size = vs
 	shade.size = size
-	column.size = Vector2(PANEL_W, size.y - (44 if Settings.touch else 80))
+	_fit()
 	shade.queue_redraw()
 	if demo:
 		demo.show_tab = look_tab if screen == "suit" else ""
@@ -97,6 +103,23 @@ func _process(dt: float) -> void:
 		if copied <= 0.0:
 			drawn_sig = ""
 			refresh()
+
+
+## Меню всегда целиком на экране: сначала чуть уменьшаем, а если и так тесно — прокручиваем середину
+func _fit() -> void:
+	status.visible = status.text != ""
+	foot.visible = foot.get_child_count() > 0
+	var room := size.y - (44.0 if Settings.touch else 84.0)
+	var rest := 0.0
+	for c in [logo_box, foot, status]:
+		if c.visible:
+			rest += c.get_combined_minimum_size().y + 10.0
+	var need := body.get_combined_minimum_size().y
+	var k := clampf(minf(room / (need + rest), (size.x - 60.0) / (PANEL_W + 14.0)), 0.8, 1.0)
+	var h := minf(need, maxf(80.0, room / k - rest))
+	scroll.custom_minimum_size = Vector2(PANEL_W + (14.0 if need > h + 0.5 else 0.0), h)
+	column.scale = Vector2(k, k)
+	column.size = Vector2.ZERO
 
 
 func _input(ev: InputEvent) -> void:
@@ -304,6 +327,7 @@ func _go(s: String) -> void:
 	sure = false
 	show_code = false
 	screen = s
+	scroll.scroll_vertical = 0
 	set_status("")
 	drawn_sig = ""
 	refresh()
@@ -332,9 +356,11 @@ func refresh() -> void:
 	if sig == drawn_sig:
 		return
 	drawn_sig = sig
-	for c in body.get_children():
-		body.remove_child(c)
-		c.queue_free()
+	for box in [body, foot]:
+		for c in box.get_children():
+			box.remove_child(c)
+			c.queue_free()
+	logo_box.visible = screen in ["main", "join"]
 	match screen:
 		"main": _s_main()
 		"join": _s_join()
@@ -522,7 +548,7 @@ func _s_suit() -> void:
 	body.add_child(_label("Цвет · %s" % Defs.SUIT_NAMES[Net.my_color], 15, DIM))
 	_suit_picker()
 	_look_grid()
-	body.add_child(_button("Готово", func():
+	foot.add_child(_button("Готово", func():
 		Net.save_profile()
 		_go("main"), 18, true))
 
@@ -586,14 +612,13 @@ func _s_map() -> void:
 	r.add_child(_wide(e))
 	r.add_child(_wide(_button("Другая карта", func(): Net.set_seed(randi() % 1000000), 16)))
 	body.add_child(r)
-	body.add_child(_button("Готово", func(): _go("main"), 18, true))
+	foot.add_child(_button("Готово", func(): _go("main"), 18, true))
 
 
 func _s_set() -> void:
 	_title("НАСТРОЙКИ")
 	body.add_child(load("res://scripts/ui/settings_panel.gd").new())
-	body.add_child(_gap(4))
-	body.add_child(_button("Готово", func(): _go("main"), 18, true))
+	foot.add_child(_button("Готово", func(): _go("main"), 18, true))
 
 
 func _s_ach() -> void:
@@ -618,7 +643,7 @@ func _s_ach() -> void:
 	for i in mini(5, sc.size()):
 		var e: Dictionary = sc[i]
 		body.add_child(_label("%d.  %-16s  ночей %d   убийств %d" % [i + 1, str(e.get("name", "?")), int(e.nights), int(e.kills)], 15, ACC if i == 0 else TXT))
-	body.add_child(_button("Назад", func(): _go("main"), 16))
+	foot.add_child(_button("Назад", func(): _go("main"), 16))
 
 
 func _s_room() -> void:
@@ -687,4 +712,4 @@ func _s_room() -> void:
 		r2.add_child(_wide(_button("НАЧАТЬ" if sv.is_empty() else "НОВАЯ", func(): Net.start_game(), 20, true)))
 	else:
 		r2.add_child(_wide(_label("Ждём, пока хост начнёт...", 16, ACC)))
-	body.add_child(r2)
+	foot.add_child(r2)

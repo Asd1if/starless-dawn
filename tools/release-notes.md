@@ -1,16 +1,9 @@
-- **Three new planets:** Voltara, Abyssal and Sanguina, seven in total, each with its own climate, quest, creatures and bosses
-- **Your ship:** between planets you walk around the Zarya and build it module by module, one from each planet
-- **Bunkers in the style of their planet,** with their own creatures and devices, and new ways in: a pit with a ladder, a hatch, a breach with a rope
-- **More bosses,** each with its own tricks; a random one comes every fifth night
-- **Seven new weapons:** boomerang, harpoon, vortex, acid gun, ricochet, mine layer and sonic horn
-- **Building:** R repairs a damaged wall, the refund depends on how damaged it is, one turret at first and up to five with a skill
-- Trees and mushrooms can be cut down
-- Smarter monsters, and they no longer appear on your screen: only nests hatch in view
-- More helmets, suits, packs, trails and ship looks
-- New music and sounds
-- Fixed walking into walls in multiplayer and several other bugs
+- **First-person 3D view:** press V to switch at any time, or turn it on in the settings. It is off by default, and friends in different views can play together. Windows and Linux only
+- **In 3D you use what you look at:** if there are several actions close by, pick one with the mouse wheel and press E
+- **Settings are split into tabs:** sound, screen, game and controls
+- Menus now fit small windows and large interface sizes, so the buttons at the bottom are always visible
 
-Saves from 1.4 still open and keep their old map. Online play needs the same version on both sides.
+Saves from 1.5 still open. Online play needs the same version on both sides.
 
 - **Windows:** `StarlessDawn.exe`
 - **Linux:** `StarlessDawn.AppImage`, or the `.pkg.tar.zst` package for Arch

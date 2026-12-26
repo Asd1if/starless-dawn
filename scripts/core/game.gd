@@ -113,6 +113,8 @@ func _ready() -> void:
 				for gg in sim.camp.goals:
 					gg.known = true
 				card_t = 0.0
+			if Net.debug.ui == "set":
+				_open_settings.call_deferred()
 			show_skills = Net.debug.ui == "skills"
 			show_map = Net.debug.ui == "map"
 			if Net.debug.ui == "hack":
@@ -338,6 +340,8 @@ func _tell_view(delta: float) -> void:
 	if view == null or view.shaft.on or view.cw <= 0.0 or view.size.x <= 0.0 or not is_inside_tree():
 		return
 	var half := Vector2i(ceili(view.size.x / view.cw * 0.5), ceili(view.size.y / view.cw * 0.5))
+	if view.fp_on():
+		half = Vector2i(34, 34)       # от первого лица видно во все стороны до тумана
 	if half != eye and eye_t < 14.5 or eye_t <= 0.0:
 		eye = half
 		eye_t = 15.0
@@ -423,7 +427,7 @@ func _process(delta: float) -> void:
 	if help_t <= 0.0 and show_help and help_t > -1.0:
 		show_help = false
 	var menu := show_pause or show_skills or show_map or over_handled or quest_ui.kind == "radio" or ammo_t > 0.0
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu else Input.MOUSE_MODE_HIDDEN
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu else (Input.MOUSE_MODE_CAPTURED if view.fp_on() and not Settings.is_test() else Input.MOUSE_MODE_HIDDEN)
 	if touch:
 		var tm := me_arr()
 		if not tm.is_empty():
@@ -893,6 +897,8 @@ func _gather_input() -> Dictionary:
 		mv.x -= 1
 	if Settings.down(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
 		mv.x += 1
+	if view.fp_on():
+		mv = view.fp.steer(mv)
 	var fire := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not show_skills and not show_map and not show_pause and ammo_t <= 0.0
 	if Net.debug.has("bot") and sim and sim.players.has(my_id):
 		# отладочный бот: стреляет в ближайшего врага и пятится
@@ -914,7 +920,7 @@ func _gather_input() -> Dictionary:
 	last_mv = mv
 	if Net.debug.has("leap") and sim and sim.time > 6.0:
 		act("dash")
-	return {"mv": mv, "aim": local_aim, "fire": fire, "use": Settings.down(KEY_E)}
+	return {"mv": mv, "aim": local_aim, "fire": fire, "use": Settings.down(KEY_E) and (view == null or view.hud == null or view.hud.aim.holds())}
 
 
 ## Ракета улетела: везём модуль планеты на корабль, следующую планету выбирают там
@@ -983,11 +989,8 @@ var settings_box: Control = null
 func _open_settings() -> void:
 	var bg := ColorRect.new()
 	bg.color = Color(0.004, 0.02, 0.022, 0.95)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.size = view.size
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 16)
-	col.position = Vector2((view.size.x - 500.0) * 0.5, view.size.y * 0.5 - 240.0)
 	bg.add_child(col)
 	col.add_child(load("res://scripts/ui/settings_panel.gd").new())
 	var b := Button.new()
@@ -999,8 +1002,21 @@ func _open_settings() -> void:
 	b.add_theme_font_override("font", Defs.font)
 	b.pressed.connect(_close_settings)
 	col.add_child(b)
+	bg.theme = Theme.new()
+	bg.theme.default_font = Defs.font
 	view.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	settings_box = bg
+	# по центру и целиком на экране, какой бы ни была вкладка, окно и размер интерфейса
+	var fit := func():
+		var need := col.get_combined_minimum_size()
+		var k := minf(1.0, minf((bg.size.y - 32.0) / need.y, (bg.size.x - 32.0) / need.x))
+		col.scale = Vector2(k, k)
+		col.size = need
+		col.position = (bg.size - need * k) * 0.5
+	bg.resized.connect(fit)
+	col.minimum_size_changed.connect(fit)
+	fit.call()
 
 
 func _close_settings() -> void:
@@ -1008,6 +1024,14 @@ func _close_settings() -> void:
 		Sfx.play("back", 0.7)
 		settings_box.queue_free()
 		settings_box = null
+
+
+## Вид сверху или от первого лица: у каждого игрока свой, меняется прямо в игре
+func _swap_view() -> void:
+	if Settings.touch:
+		return
+	Sfx.play("click", 0.6)
+	Settings.put("fp", not bool(Settings.data.fp))
 
 
 func _ui(id: String) -> void:
@@ -1019,6 +1043,7 @@ func _ui(id: String) -> void:
 			help_t = -5.0
 		"lobby":
 			Net.back_to_lobby()
+		"view": _swap_view()
 		"set":
 			Sfx.play("click", 0.7)
 			_open_settings()
@@ -1031,6 +1056,10 @@ func _ui(id: String) -> void:
 
 
 func _input(ev) -> void:
+	if ev is InputEventMouseMotion:
+		if view and view.fp_on() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			view.fp.look(ev.screen_relative)
+		return
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_MIDDLE:
 		# колёсико ставит метку туда, куда смотрит курсор
 		if ev.pressed and cfg.mode == "coop" and not show_skills and not show_map and not show_pause and not snap.is_empty():
@@ -1064,7 +1093,9 @@ func _input(ev) -> void:
 		match key:
 			KEY_SPACE: act("dash")
 			KEY_Q: act("shield")
-			KEY_E: act("interact")
+			KEY_E:
+				if not view.hud.aim.press():
+					act("interact")
 			KEY_F: act("eat")
 			KEY_R: act("bar")
 			KEY_T: act("tur")
@@ -1091,6 +1122,7 @@ func _input(ev) -> void:
 			KEY_M:
 				show_map = not show_map
 				show_skills = false
+			KEY_V: _swap_view()
 			KEY_F1:
 				show_help = not show_help
 				help_t = -5.0
@@ -1120,9 +1152,11 @@ func _input(ev) -> void:
 		if bid != "":
 			_ui(bid)
 		elif ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			act("wp")
+			if not view.hud.aim.wheel(-1):
+				act("wp")
 		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			act("wn")
+			if not view.hud.aim.wheel(1):
+				act("wn")
 		elif ev.button_index == MOUSE_BUTTON_LEFT and show_skills:
 			var id: String = view.skill_at(ev.position)
 			if touch and id != touch_skill:
@@ -1211,6 +1245,13 @@ func _debug_crate() -> void:
 		if maps[z].walkable(c.x + o.x, c.y + o.y):
 			sim.players[1].pos = Vector2(c + o) + Vector2(0.5, 0.5)
 			break
+	if Net.debug.has("pile"):
+		# --pile: рядом с ящиком лежат два ствола и модуль — проверка выбора
+		var at := Vector2(c) + Vector2(0.5, 1.3)
+		sim._drop([Defs.ITEM_NAMES.find(Defs.WEAPONS[5].name), 5, 0], at + Vector2(-0.35, 0), z, -1.0)
+		sim._drop([Defs.ITEM_NAMES.find(Defs.WEAPONS[6].name), 5, 0], at + Vector2(0.35, 0), z, -1.0)
+		sim._drop([Defs.MOD0 + 1, 1], at, z, -1.0)
+		return
 	await get_tree().create_timer(1.2).timeout
 	act("interact")
 

@@ -93,8 +93,10 @@ func at(p: Dictionary, kinds: Array, r := 1.9):
 	return null
 
 
-func use(p: Dictionary) -> bool:
+func use(p: Dictionary, at := Vector2.INF) -> bool:
 	for q in spots:
+		if at != Vector2.INF and q.pos.distance_to(at) > 0.3:
+			continue
 		if q.zone != p.zone or q.pos.distance_to(p.pos) > 1.9:
 			continue
 		match q.kind:

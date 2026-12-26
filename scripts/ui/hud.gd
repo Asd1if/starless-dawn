@@ -10,10 +10,11 @@ const HINT_OF := {
 	Defs.T.CRYSTAL: "Кристалл: расстреляй, внутри энергия", Defs.T.TERM: "[E] Взломать терминал", Defs.T.MED: "[E] Лечение", Defs.T.CRACK: "Стена треснула — стреляй!",
 }
 
-const HELP := [["WASD", "движение"], ["ЛКМ", "огонь"], ["Пробел", "рывок"], ["E", "действие, поднять"], ["1–3, колесо", "оружие"], ["Q", "щит"],
-	["F", "съесть еду"], ["R", "стена, повторно: починить"], ["T", "турель"], ["ПКМ", "держать: снести своё"], ["G", "костёр"], ["C", "дрон"], ["L", "фонарик"], ["Y", "бросить оружие"], ["U", "бросить патроны"], ["Shift+U", "бросить половину"], ["X", "стимулятор"], ["K", "навыки"], ["M", "карта"], ["Колёсико", "метка другу"], ["Esc", "меню"], ["F1", "эта подсказка"]]
+const HELP := [["WASD", "движение"], ["ЛКМ", "огонь"], ["Пробел", "рывок"], ["E", "действие, поднять"], ["1–3, колесо", "оружие, в 3D ещё выбор действия"], ["Q", "щит"],
+	["F", "съесть еду"], ["R", "стена, повторно: починить"], ["T", "турель"], ["ПКМ", "держать: снести своё"], ["G", "костёр"], ["C", "дрон"], ["L", "фонарик"], ["Y", "бросить оружие"], ["U", "бросить патроны"], ["Shift+U", "бросить половину"], ["X", "стимулятор"], ["K", "навыки"], ["M", "карта"], ["V", "вид: сверху / от первого лица"], ["Колёсико", "метка другу"], ["Esc", "меню"], ["F1", "эта подсказка"]]
 
 var v                        # view.gd
+var aim := AimUse.new(self)  # 3D: действие по взгляду
 var skill_rects: Array = []
 var frame := 0
 var zone: int:
@@ -41,7 +42,7 @@ func _ready() -> void:
 func _process(_dt: float) -> void:
 	size = v.size
 	frame += 1
-	if frame % 3 == 0 or game.show_pause or (game.show_skills and frame % 2 == 0) or game.ammo_t > 0.0 or not game.hack.is_empty() or (v.me.size() > Defs.P_LIFT and absf(float(v.me[Defs.P_LIFT])) > 0.0):
+	if frame % (2 if mini_on() else 3) == 0 or game.show_pause or (game.show_skills and frame % 2 == 0) or game.ammo_t > 0.0 or not game.hack.is_empty() or (v.me.size() > Defs.P_LIFT and absf(float(v.me[Defs.P_LIFT])) > 0.0):
 		queue_redraw()
 
 
@@ -109,6 +110,8 @@ func _draw_hud(s: Dictionary, g: Grid) -> void:
 		draw_set_transform(Vector2(112, 0))
 	_draw_goal(s)
 	draw_set_transform(Vector2.ZERO)
+	if mini_on():
+		_draw_mini(s)
 	_draw_team(s)
 	var my := 118.0
 	my += _draw_quest_bars()
@@ -135,7 +138,12 @@ func _draw_hud(s: Dictionary, g: Grid) -> void:
 	var p := me
 	var st := int(p[Defs.P_ST])
 	var cx := size.x * 0.5
-	if st == 0:
+	if st != 0 or not v.fp_on():
+		aim.clear()
+	if st == 0 and v.fp_on():
+		aim.tick(s, g, p)
+		aim.draw()
+	elif st == 0:
 		var hint := _hint(s, g, p)
 		hint = hint.replace("[E]", "[%s]" % Settings.label(KEY_E)).replace("держи E", "держи " + Settings.label(KEY_E))
 		if game.touch and hint.begins_with("["):
@@ -301,7 +309,10 @@ func _draw_goal(s: Dictionary) -> void:
 		_pips(Vector2(92, y + 2), 6, int(cp.fu), Color(1.0, 0.55, 0.22))
 		y += 40
 	if not me.is_empty() and not Settings.touch:
-		_draw_keys(y)
+		if v.fp_on():
+			_draw_slots()
+		else:
+			_draw_keys(y)
 
 
 func _line(p: Vector2, w: float, k: float, col: Color, h := 7.0) -> void:
@@ -344,7 +355,110 @@ func _draw_ammo_ask() -> void:
 		_text_c(r.get_center().x, r.position.y + 47, ["немного", "четверть", "половина", "все"][i], C_DIM, 11)
 
 
-func _draw_keys(y: float) -> void:
+const MINI_R := 92.0
+const MINI_M := 17.0          # сколько метров от середины до края
+
+func mini_on() -> bool:
+	return v.fp_on() and zone > 0 and not game.is_ship() and not me.is_empty() and not v.shaft.on
+
+
+var marks: Array = []         # что показать на мини-карте: [клетка, вид]
+var marks_t := -9.0
+
+## 3D-вид: круглая мини-карта бункера справа сверху. Повёрнута по взгляду: вперёд — это вверх
+func _draw_mini(s: Dictionary) -> void:
+	var g: Grid = game.maps[zone]
+	var c := Vector2(size.x - MINI_R - 18.0, MINI_R + 14.0)
+	var eye: Vector2 = v.fp.eye2
+	var turn: float = -v.fp.yaw - PI * 0.5
+	var k := MINI_R / MINI_M
+	if t - marks_t > 0.5 or t < marks_t:
+		marks_t = t
+		marks = [[game.bunkers[zone - 1].ladder, 0]]
+		for i in g.t.size():
+			var tt := g.t[i]
+			var kind := -1
+			if tt == Defs.T.CRATE or tt == Defs.T.CRATE_GUN or tt == Defs.T.CRATE_MED or tt == Defs.T.CRATE_ENG:
+				kind = 1
+			elif tt == Defs.T.GEN_OFF or tt == Defs.T.TERM or tt == Defs.T.MED:
+				kind = 2
+			elif tt == Defs.T.DOOR:
+				kind = 3
+			if kind > 0:
+				marks.append([Vector2i(i % g.w, i / g.w), kind])
+	draw_circle(c, MINI_R + 3.0, Color(0.0, 0.02, 0.02, 0.85))
+	# стены — светлые линии там, где пол граничит со стеной
+	var r := ceili(MINI_M) + 1
+	var e0 := Vector2i(eye.floor())
+	var floor_c := Color(0.13, 0.20, 0.20, 0.95)
+	var wall_c := Color(0.62, 0.78, 0.74)
+	var pts := PackedVector2Array()      # весь пол и все стены — двумя вызовами, иначе карта заметно тормозит
+	var ids := PackedInt32Array()
+	var lines := PackedVector2Array()
+	for y in range(maxi(0, e0.y - r), mini(g.h, e0.y + r + 1)):
+		for x in range(maxi(0, e0.x - r), mini(g.w, e0.x + r + 1)):
+			if FpTiles.BWALLS.has(g.t[y * g.w + x]):
+				continue
+			var q := [Vector2(x, y), Vector2(x + 1, y), Vector2(x + 1, y + 1), Vector2(x, y + 1)]
+			var ps := PackedVector2Array()
+			var out := false
+			for i in 4:
+				var d: Vector2 = (q[i] - eye).rotated(turn) * k
+				out = out or d.length() > MINI_R
+				ps.append(c + d)
+			if out:
+				continue
+			var n0 := pts.size()
+			pts.append_array(ps)
+			ids.append_array(PackedInt32Array([n0, n0 + 1, n0 + 2, n0, n0 + 2, n0 + 3]))
+			for i in 4:
+				var d: Vector2i = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)][i]
+				if FpTiles.BWALLS.has(g.at(x + d.x, y + d.y)):
+					lines.append(ps[i])
+					lines.append(ps[(i + 1) % 4])
+	if not ids.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), ids, pts, PackedColorArray([floor_c]))
+	if not lines.is_empty():
+		draw_multiline(lines, wall_c, 2.0)
+	for m in marks:
+		var d: Vector2 = (Vector2(m[0]) + Vector2(0.5, 0.5) - eye).rotated(turn) * k
+		var far := d.length() > MINI_R - 8.0
+		if far and m[1] != 0:
+			continue
+		var p := c + (d.normalized() * (MINI_R - 8.0) if far else d)
+		match int(m[1]):
+			0:      # выход виден всегда: далеко — на краю круга
+				draw_circle(p, 8.0, Color(0, 0, 0, 0.8))
+				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -7), p + Vector2(6, 4), p + Vector2(-6, 4)]), Color(0.40, 1.0, 0.55))
+			1: draw_rect(Rect2(p - Vector2(3.5, 3.5), Vector2(7, 7)), Color(1.0, 0.82, 0.25))
+			2: draw_circle(p, 4.0, Color(0.45, 0.80, 1.0))
+			3: draw_rect(Rect2(p - Vector2(4, 2), Vector2(8, 4)), Color(1.0, 0.35, 0.28))
+	var en: PackedFloat32Array = s.en
+	for i in range(0, en.size(), 8):
+		if int(en[i + 3]) == zone and int(en[i + 5]) == 0:
+			var d := (Vector2(en[i + 1], en[i + 2]) - eye).rotated(turn) * k
+			if d.length() < MINI_R - 4.0:
+				draw_circle(c + d, 3.0, Color(1.0, 0.25, 0.22))
+	for p in s.pl:
+		if int(p[Defs.P_Z]) != zone or int(p[Defs.P_ST]) == 2 or int(p[Defs.P_ID]) == v.fp.eye_id or game.cfg.mode == "pvp":
+			continue
+		var d := (Vector2(p[Defs.P_X], p[Defs.P_Y]) - eye).rotated(turn) * k
+		draw_circle(c + d.limit_length(MINI_R - 6.0), 5.5, Color.BLACK)
+		draw_circle(c + d.limit_length(MINI_R - 6.0), 4.0, Defs.suit(int(p[Defs.P_COL])).lightened(0.2))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8), c + Vector2(6, 6), c + Vector2(0, 3), c + Vector2(-6, 6)]), Color.WHITE)
+	draw_arc(c, MINI_R + 1.0, 0, TAU, 64, Color(C_ACC.r, C_ACC.g, C_ACC.b, 0.7), 2.0)
+	var ly := c.y + MINI_R + 18.0
+	var lx := c.x - 84.0
+	draw_colored_polygon(PackedVector2Array([Vector2(lx, ly - 9), Vector2(lx + 5, ly - 1), Vector2(lx - 5, ly - 1)]), Color(0.40, 1.0, 0.55))
+	_text(Vector2(lx + 8, ly), "выход", C_TXT, 11)
+	draw_rect(Rect2(lx + 54, ly - 8, 7, 7), Color(1.0, 0.82, 0.25))
+	_text(Vector2(lx + 65, ly), "ящик", C_TXT, 11)
+	draw_circle(Vector2(lx + 109, ly - 4), 4.0, Color(0.45, 0.80, 1.0))
+	_text(Vector2(lx + 117, ly), "прибор", C_TXT, 11)
+
+
+## Что сейчас доступно по клавишам: [клавиша, название, можно ли, подпись]
+func _key_list() -> Array:
 	var p := me
 	var scrap := int(p[Defs.P_SCRAP])
 	var bat: float = p[Defs.P_BAT]
@@ -374,9 +488,44 @@ func _draw_keys(y: float) -> void:
 		["K", "навыки", true, "очков: %d" % int(p[Defs.P_SP]) if int(p[Defs.P_SP]) > 0 else ""],
 		["M", "карта", true, ""],
 	]
+	return list.filter(func(a): return _has_act(a[0], sk) and not (game.is_ship() and a[0] in ["R", "T", "G"]))
+
+
+## 3D-вид: действия рядом плиток снизу по центру, как быстрые ячейки. Остальные клавиши — в подсказке F1
+func _draw_slots() -> void:
+	var fl := int(me[Defs.P_FL])
+	var list := _key_list().filter(func(a): return not a[0] in ["Y", "U", "K", "M"])
+	var w := 58.0
+	var x := size.x * 0.5 - list.size() * (w + 5.0) * 0.5 + 26.0
+	var y := size.y - 66.0
 	for a in list:
-		if not _has_act(a[0], sk) or (game.is_ship() and a[0] in ["R", "T", "G"]):
-			continue
+		var on: bool = a[2]
+		var hot: bool = (a[0] == "Q" and fl & 1) or (a[0] == "C" and fl & 8) or (a[0] == "L" and fl & 4)
+		var r := Rect2(x, y, w, 46)
+		draw_rect(r, Color(0.0, 0.025, 0.03, 0.62 if on else 0.40))
+		if a[0] == "Пробел" and me[Defs.P_DCD] > 0.0:
+			draw_rect(Rect2(r.position + Vector2(0, 46.0 * float(me[Defs.P_DCD])), Vector2(w, 46.0 * (1.0 - float(me[Defs.P_DCD])))), Color(1, 1, 1, 0.08))
+		draw_rect(Rect2(x, y + 44, w, 2), Color(0.45, 1.0, 0.65) if hot else (C_ACC if on else Color(0.3, 0.32, 0.31)))
+		# клавиша на светлой «кнопке»
+		var kn := key_name(a[0])
+		var kw := maxf(18.0, font.get_string_size(kn, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 8.0)
+		draw_rect(Rect2(x + (w - kw) * 0.5, y - 9, kw, 18), Color(0.86, 0.88, 0.84) if on else Color(0.42, 0.45, 0.44))
+		_text_c(x + w * 0.5, y + 4, kn, Color(0.05, 0.07, 0.07), 12)
+		_text_c(x + w * 0.5, y + 24, a[1], C_TXT if on else Color(0.50, 0.55, 0.54), 12)
+		var sub: String = a[3]
+		if sub != "":
+			_text_c(x + w * 0.5, y + 38, sub, Color(1.0, 0.92, 0.55) if on else Color(0.55, 0.52, 0.42), 11)
+		x += w + 5.0
+	var sp := int(me[Defs.P_SP])
+	var tx := "%s карта   %s навыки%s   %s вид   F1 все клавиши" % [Settings.label(KEY_M), Settings.label(KEY_K), " (+%d)" % sp if sp > 0 else "", Settings.label(KEY_V)]
+	_text_c(size.x * 0.5 + 24.0, size.y - 6, tx, Color(1.0, 0.92, 0.55) if sp > 0 else Color(0.58, 0.66, 0.64), 11)
+
+
+func _draw_keys(y: float) -> void:
+	var p := me
+	var fl := int(p[Defs.P_FL])
+	var dcd: float = p[Defs.P_DCD]
+	for a in _key_list():
 		var on: bool = a[2]
 		if a[0] == "Y" or a[0] == "U":
 			on = true
@@ -412,6 +561,8 @@ func _draw_team(s: Dictionary) -> void:
 	if game.cfg.mode != "coop":
 		return
 	var y := 78.0 if Settings.touch else 12.0
+	if mini_on():
+		y = 12.0 + MINI_R * 2.0 + 34.0
 	for p in s.pl:
 		if int(p[Defs.P_ID]) == game.my_id:
 			continue
@@ -657,55 +808,65 @@ func _hint(s: Dictionary, g: Grid, p: Array) -> String:
 				return "[E] Поднять жемчужину" if int(cp.pl) == 5 else "[E] Поднять стержень"
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
-			var tt := g.at(c.x + dx, c.y + dy)
-			if tt == Defs.T.ROCKET and not cp.is_empty() and game.cfg.mode == "coop":
-				match int(cp.st):
-					0: return "[E] Начать сборку" if int(cp.pa) >= 5 else "Нужны все 5 деталей: есть %d" % int(cp.pa)
-					1: return "[E] Чинить (3 лома)" if cp.hp < 0.99 else "Сборка идёт: %d%%" % int(cp.pr * 100.0)
-					3: return "[E] Сесть в ракету"
-					2: return "[E] Чинить (3 лома)" if cp.hp < 0.99 else (("[E] ПУСК" if cp.q.d else "Сначала: " + cp.q.tx) if int(cp.fu) >= 6 else "Нужно топливо: %d из 6" % int(cp.fu))
-				return ""
-			if tt == Defs.T.HATCH or tt == Defs.T.LADDER:
-				if pos.y < c.y + dy + 1.15:
-					return "[E] Вниз, в бункер ▼" if tt == Defs.T.HATCH else "[E] Наверх ▲"
-				return "Встань на платформу лифта" if WorldGen.entry_kind(zone - 1 if zone > 0 else v._near_hatch(pos)) == 0 else "Подойди к спуску"
-			var qs := int(cp.get("q", {}).get("s", 0))
-			if int(cp.get("pl", 0)) > 3 and game.cfg.mode == "coop":
-				if tt == Defs.T.TOWER_OFF:
-					return "Мачта: замани сюда молнию"
-				elif tt == Defs.T.TOWER_ON:
-					return "Мачта заряжена"
-				elif tt == Defs.T.MOTHER:
-					return {4: ["Катушка: заряди три мачты", "[E] Забрать заряд", ""], 5: ["Раковина: принеси три жемчужины", "", ""], 6: ["Сердце: сначала выжги железы", "[E] Ввести снотворное", ""]}[int(cp.pl)][clampi(qs, 0, 2)] if not cp.q.d else ""
-			match tt:
-				Defs.T.TOWER_OFF:
-					var ch_ob: PackedFloat32Array = cp.get("q", {}).get("ob", PackedFloat32Array())
-					for i in range(0, ch_ob.size(), 4):
-						if int(ch_ob[i]) == Quest.O_CHARGE and floori(ch_ob[i + 1]) == c.x + dx and floori(ch_ob[i + 2]) == c.y + dy:
-							return "Держись рядом, передатчик греется"
-				Defs.T.TOWER_ON: return "[E] Выйти на связь" if qs == 1 else ""
-				Defs.T.DRILL: return ["Неси сюда светящиеся стержни", "[E] Сбросить пар", "", ""][mini(qs, 3)]
-				Defs.T.ALTAR: return "[E] Взять Огненное сердце" if qs == 1 else ("Направь луч на три замка" if qs == 0 else "")
-				Defs.T.MOTHER, Defs.T.SHROOM, Defs.T.MIRROR:
-					if qs > 0 and not (tt == Defs.T.MOTHER and qs == 1):
-						return ""
-				Defs.T.DOOR:
-					if not game.bunkers[zone - 1].valves.is_empty():
-						return "За дверью вода: открой все вентили"
-			if game.cfg.mode != "coop" and tt >= Defs.T.TOWER_OFF and not (tt >= Defs.T.VALVE_OFF and tt <= Defs.T.POD_OPEN):
-				continue
-			if HINT_OF.has(tt):
-				return HINT_OF[tt]
+			var tx = _tile_hint(g, c.x + dx, c.y + dy, pos)
+			if tx != null:
+				return tx
 	return ""
 
 
-func _spot_hint(s: Dictionary, pos: Vector2, p: Array) -> String:
+## Подсказка для одной клетки. null — здесь ничего нет, смотри дальше
+func _tile_hint(g: Grid, x: int, y: int, pos: Vector2) -> Variant:
+	var tt := g.at(x, y)
+	if tt == Defs.T.ROCKET and not cp.is_empty() and game.cfg.mode == "coop":
+		match int(cp.st):
+			0: return "[E] Начать сборку" if int(cp.pa) >= 5 else "Нужны все 5 деталей: есть %d" % int(cp.pa)
+			1: return "[E] Чинить (3 лома)" if cp.hp < 0.99 else "Сборка идёт: %d%%" % int(cp.pr * 100.0)
+			3: return "[E] Сесть в ракету"
+			2: return "[E] Чинить (3 лома)" if cp.hp < 0.99 else (("[E] ПУСК" if cp.q.d else "Сначала: " + cp.q.tx) if int(cp.fu) >= 6 else "Нужно топливо: %d из 6" % int(cp.fu))
+		return ""
+	if tt == Defs.T.HATCH or tt == Defs.T.LADDER:
+		if pos.y < y + 1.15:
+			return "[E] Вниз, в бункер ▼" if tt == Defs.T.HATCH else "[E] Наверх ▲"
+		return "Встань на платформу лифта" if WorldGen.entry_kind(zone - 1 if zone > 0 else v._near_hatch(pos)) == 0 else "Подойди к спуску"
+	var qs := int(cp.get("q", {}).get("s", 0))
+	if int(cp.get("pl", 0)) > 3 and game.cfg.mode == "coop":
+		if tt == Defs.T.TOWER_OFF:
+			return "Мачта: замани сюда молнию"
+		elif tt == Defs.T.TOWER_ON:
+			return "Мачта заряжена"
+		elif tt == Defs.T.MOTHER:
+			return {4: ["Катушка: заряди три мачты", "[E] Забрать заряд", ""], 5: ["Раковина: принеси три жемчужины", "", ""], 6: ["Сердце: сначала выжги железы", "[E] Ввести снотворное", ""]}[int(cp.pl)][clampi(qs, 0, 2)] if not cp.q.d else ""
+	match tt:
+		Defs.T.TOWER_OFF:
+			var ch_ob: PackedFloat32Array = cp.get("q", {}).get("ob", PackedFloat32Array())
+			for i in range(0, ch_ob.size(), 4):
+				if int(ch_ob[i]) == Quest.O_CHARGE and floori(ch_ob[i + 1]) == x and floori(ch_ob[i + 2]) == y:
+					return "Держись рядом, передатчик греется"
+		Defs.T.TOWER_ON: return "[E] Выйти на связь" if qs == 1 else ""
+		Defs.T.DRILL: return ["Неси сюда светящиеся стержни", "[E] Сбросить пар", "", ""][mini(qs, 3)]
+		Defs.T.ALTAR: return "[E] Взять Огненное сердце" if qs == 1 else ("Направь луч на три замка" if qs == 0 else "")
+		Defs.T.MOTHER, Defs.T.SHROOM, Defs.T.MIRROR:
+			if qs > 0 and not (tt == Defs.T.MOTHER and qs == 1):
+				return ""
+		Defs.T.DOOR:
+			if not game.bunkers[zone - 1].valves.is_empty():
+				return "За дверью вода: открой все вентили"
+	if game.cfg.mode != "coop" and tt >= Defs.T.TOWER_OFF and not (tt >= Defs.T.VALVE_OFF and tt <= Defs.T.POD_OPEN):
+		return null
+	if HINT_OF.has(tt):
+		return HINT_OF[tt]
+	return null
+
+
+func _spot_hint(s: Dictionary, pos: Vector2, p: Array, want := Vector2.INF) -> String:
 	var ev: PackedFloat32Array = s.get("ev", PackedFloat32Array())
 	var on := 0
 	for i in range(0, ev.size(), 6):
 		on += 1 if int(ev[i]) == Happen.TELE and ev[i + 4] >= 1.0 else 0
 	for i in range(0, ev.size(), 6):
 		if int(ev[i + 3]) != zone or Vector2(ev[i + 1], ev[i + 2]).distance_to(pos) > 1.9:
+			continue
+		if want != Vector2.INF and Vector2(ev[i + 1], ev[i + 2]).distance_to(want) > 0.3:
 			continue
 		var stt := ev[i + 4]
 		match int(ev[i]):
@@ -780,7 +941,9 @@ func _draw_bigmap(s: Dictionary) -> void:
 	if zone == 0:
 		var cp: Vector2 = r.position + game.world.crash * scale
 		_text_c(cp.x, cp.y - 10, "корабль", Color(1, 0.7, 0.4), 13)
-	_text_c(size.x * 0.5, r.end.y + 30, "бункеры — жёлтые, цифра — ящики · детали — ромб · топливо — капля · станции — кольцо · задание — звезда" + ("" if Settings.touch else " · M закрыть"), C_DIM, 14)
+	var tip := "бункеры — жёлтые, цифра — ящики · детали — ромб · топливо — капля · станции — кольцо · задание — звезда" + ("" if Settings.touch else " · M закрыть")
+	var tw := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	_text_c(size.x * 0.5, r.end.y + 30, tip, C_DIM, clampi(int(14.0 * (size.x - 20.0) / tw), 9, 14))
 
 
 func _panel_frame(r: Rect2) -> void:
@@ -887,7 +1050,8 @@ func _draw_skill_card(sk: PackedByteArray, sp: int) -> void:
 			draw_rect(Rect2(r.position.x + 18, y + 6, 234, 4), Color(0.1, 0.15, 0.15))
 			draw_rect(Rect2(r.position.x + 18, y + 6, 234.0 * have / all, 4), Defs.BRANCH_COL[b])
 		_wrap(Vector2(r.position.x + 18, y + 60), ("Коснись узла, чтобы узнать о нём. Второе касание вложит очко. " if Settings.touch else "Наведи на узел, чтобы узнать о нём. Клик — вложить очко. ") + "Корни внизу — навыки планет: каждый откроется, когда долетишь до своей.", 234, C_DIM, 13)
-		_text(Vector2(r.position.x + 18, r.end.y - 18), "" if Settings.touch else "K — закрыть", C_DIM, 13)
+		if not Settings.touch and r.size.y > 400.0:
+			_text(Vector2(r.position.x + 18, r.end.y - 18), "K — закрыть", C_DIM, 13)
 		return
 	var s: Dictionary = Defs.SKILLS[hover_skill]
 	var c: Color = Defs.skill_col(s)
@@ -974,6 +1138,8 @@ func _draw_pause() -> void:
 		_btn(Rect2(cx - 160, y + 104, 320, 44), "Управление", "help")
 	_btn(Rect2(cx - 160, y + 158, 320, 44), "Настройки", "set")
 	_btn(Rect2(cx - 160, y + 212, 320, 44), "Выйти в главное меню", "quit")
+	if not Settings.touch:
+		_btn(Rect2(cx - 160, y + 266, 320, 44), "Вид: %s  [%s]" % ["от первого лица" if v.fp_on() else "сверху", Settings.label(KEY_V)], "view")
 
 
 func _draw_over(s: Dictionary) -> void:

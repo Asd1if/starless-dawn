@@ -13,3 +13,8 @@
 /tools/android-sdk/
 /tools/appimage/
 /tools/gdcfg/
+/tools/blender/
+/tools/blender-mcp/
+# local Blender file, the scripts in art/3d recreate it
+*.blend
+*.blend1

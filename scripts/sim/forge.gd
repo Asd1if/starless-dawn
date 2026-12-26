@@ -51,7 +51,7 @@ func _ev(q: Dictionary, what: String, k: String) -> void:
 
 # ------------------------------------------------------------------ кнопка E
 
-func use(p: Dictionary) -> bool:
+func use(p: Dictionary, sure := false) -> bool:
 	for q in list:
 		if q.zone != p.zone:
 			continue
@@ -59,7 +59,7 @@ func use(p: Dictionary) -> bool:
 		var here := near(b, "at", p.pos)
 		match q.st:
 			IDLE:
-				if here and not _loot_near(p):
+				if here and (sure or not _loot_near(p)):
 					_put(p, q)
 					return true
 			LOADED:

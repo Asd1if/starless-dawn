@@ -304,6 +304,9 @@ func action(pid: int, a: String) -> void:
 	if a.begins_with("tune:") or a.begins_with("radio:"):
 		camp.quest.answer(p, a)
 		return
+	if a.begins_with("use:"):
+		_use_at(p, a.split(":"))
+		return
 	if a.begins_with("ammo:"):
 		Bag.drop_ammo(self, p, clampi(int(a.get_slice(":", 1)), 0, 9999))
 		return
@@ -472,10 +475,12 @@ func _warns(dt: float) -> void:
 
 
 ## Меняет оружие в руках на лежащее рядом; старое остаётся на земле
-func _swap_weapon(p: Dictionary) -> bool:
+func _swap_weapon(p: Dictionary, at := Vector2.INF) -> bool:
 	for i in items.size():
 		var it: Dictionary = items[i]
 		var wi := _item_weapon(it.k)
+		if at != Vector2.INF and it.pos.distance_to(at) > 0.3:
+			continue
 		if wi < 0 or it.zone != p.zone or Bag.owns(p, wi) or it.pos.distance_to(p.pos) > 1.5:
 			continue
 		var old = Bag.cell(p, p.cur)
@@ -496,9 +501,11 @@ static func is_mod(k: int) -> bool:
 
 
 ## Модуль с земли сразу встаёт в оружие из рук, прежний остаётся на его месте
-func _set_mod(p: Dictionary) -> bool:
+func _set_mod(p: Dictionary, at := Vector2.INF) -> bool:
 	var best = null
 	for it in items:
+		if at != Vector2.INF and it.pos.distance_to(at) > 0.3:
+			continue
 		if is_mod(it.k) and it.zone == p.zone and it.pos.distance_to(p.pos) < 1.5 and (best == null or it.pos.distance_to(p.pos) < best.pos.distance_to(p.pos)):
 			best = it
 	var c = Bag.cell(p, p.cur)
@@ -603,66 +610,97 @@ func _interact(p: Dictionary) -> void:
 		return
 	if gear.use(p):
 		return
-	if p.zone == 0:
-		for i in hatches.size():
-			if hatches[i] == lift_cell(0, p.pos) and in_cabin(p):
-				if camp.quest.sea_locked(i):
-					_msg("Шлюз заперт изнутри. Включи три вышки и узнай, кто там.", "ffaa55", p.id)
-					return
-				_ride(p, i + 1)
-				return
-	else:
-		if in_cabin(p):
-			_ride(p, 0)
-			return
-	var g: Grid = maps[p.zone]
+	if _use_lift(p):
+		return
 	var c := Vector2i(floori(p.pos.x), floori(p.pos.y))
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
-			var q := c + Vector2i(dx, dy)
-			if g.at(q.x, q.y) >= Defs.T.TOWER_OFF:
-				if g.at(q.x, q.y) != Defs.T.LOCK and g.at(q.x, q.y) != Defs.T.LOCK_ON:
-					camp.quest.interact(p, q, g.at(q.x, q.y))
-					return
-			match g.at(q.x, q.y):
-				Defs.T.CRATE, Defs.T.CRATE_GUN, Defs.T.CRATE_MED, Defs.T.CRATE_ENG:
-					_open_crate(p.zone, q, p)
-					return
-				Defs.T.STATION_OFF:
-					if camp.active():
-						camp.use_station(p, q)
-					return
-				Defs.T.ROCKET:
-					if camp.active():
-						camp.use_rocket(p)
-					return
-				Defs.T.GEN_OFF:
-					_start_generator(p, q)
-					return
-				Defs.T.DOOR:
-					if not bunkers[p.zone - 1].valves.is_empty():
-						_msg("За дверью вода. Открой все вентили: осталось %d." % Quest.valves_shut(bunkers[p.zone - 1], maps[p.zone]), "ffaa55", p.id)
-					elif zst[p.zone].key:
-						_open_vault(p.zone, "Ключ-карта принята. Хранилище открыто!")
-					else:
-						_msg("Заперто. Нужна ключ-карта или взлом терминала.", "ffaa55", p.id)
-					return
-				Defs.T.MED:
-					if not _powered(p.zone):
-						_msg("Медстанция обесточена.", "ffaa55", p.id)
-					else:
-						_set_tile(p.zone, q.x, q.y, Defs.T.MED_USED)
-						p.hp = p.maxhp
-						p.bat = minf(p.maxbat, p.bat + 50.0)
-						_txt(p.pos, p.zone, "ЗДОРОВ", "ff7799")
-						_ev({"type": "wave", "x": p.pos.x, "y": p.pos.y, "z": p.zone})
-					return
-				Defs.T.TERM:
-					if not _powered(p.zone):
-						_msg("Терминал обесточен.", "ffaa55", p.id)
-					else:
-						_ev({"type": "hack", "pid": p.id})
-					return
+			if _use_tile(p, c + Vector2i(dx, dy)):
+				return
+
+
+## Вид от первого лица: игрок сам выбрал взглядом, что трогать. w = [use, вид, x*10, y*10]
+func _use_at(p: Dictionary, w: PackedStringArray) -> void:
+	if w.size() != 4:
+		return
+	var at := Vector2(int(w[2]), int(w[3])) / 10.0
+	if at.distance_to(p.pos) > 4.0:
+		return
+	match w[1]:
+		"q": camp.quest.use(p)
+		"s": hap.use(p, at)
+		"f": forge.use(p, true)
+		"m": _set_mod(p, at)
+		"w": _swap_weapon(p, at)
+		"g": gear.use(p, at)
+		"l": _use_lift(p)
+		"t":
+			var q := Vector2i(at.floor())
+			var d := q - Vector2i(p.pos.floor())
+			if absi(d.x) < 2 and absi(d.y) < 2:
+				_use_tile(p, q)
+
+
+func _use_lift(p: Dictionary) -> bool:
+	if not in_cabin(p):
+		return false
+	if p.zone > 0:
+		_ride(p, 0)
+		return true
+	var i := hatches.find(lift_cell(0, p.pos))
+	if camp.quest.sea_locked(i):
+		_msg("Шлюз заперт изнутри. Включи три вышки и узнай, кто там.", "ffaa55", p.id)
+	else:
+		_ride(p, i + 1)
+	return true
+
+
+func _use_tile(p: Dictionary, q: Vector2i) -> bool:
+	var g: Grid = maps[p.zone]
+	if g.at(q.x, q.y) >= Defs.T.TOWER_OFF:
+		if g.at(q.x, q.y) != Defs.T.LOCK and g.at(q.x, q.y) != Defs.T.LOCK_ON:
+			camp.quest.interact(p, q, g.at(q.x, q.y))
+			return true
+	match g.at(q.x, q.y):
+		Defs.T.CRATE, Defs.T.CRATE_GUN, Defs.T.CRATE_MED, Defs.T.CRATE_ENG:
+			_open_crate(p.zone, q, p)
+			return true
+		Defs.T.STATION_OFF:
+			if camp.active():
+				camp.use_station(p, q)
+			return true
+		Defs.T.ROCKET:
+			if camp.active():
+				camp.use_rocket(p)
+			return true
+		Defs.T.GEN_OFF:
+			_start_generator(p, q)
+			return true
+		Defs.T.DOOR:
+			if not bunkers[p.zone - 1].valves.is_empty():
+				_msg("За дверью вода. Открой все вентили: осталось %d." % Quest.valves_shut(bunkers[p.zone - 1], maps[p.zone]), "ffaa55", p.id)
+			elif zst[p.zone].key:
+				_open_vault(p.zone, "Ключ-карта принята. Хранилище открыто!")
+			else:
+				_msg("Заперто. Нужна ключ-карта или взлом терминала.", "ffaa55", p.id)
+			return true
+		Defs.T.MED:
+			if not _powered(p.zone):
+				_msg("Медстанция обесточена.", "ffaa55", p.id)
+			else:
+				_set_tile(p.zone, q.x, q.y, Defs.T.MED_USED)
+				p.hp = p.maxhp
+				p.bat = minf(p.maxbat, p.bat + 50.0)
+				_txt(p.pos, p.zone, "ЗДОРОВ", "ff7799")
+				_ev({"type": "wave", "x": p.pos.x, "y": p.pos.y, "z": p.zone})
+			return true
+		Defs.T.TERM:
+			if not _powered(p.zone):
+				_msg("Терминал обесточен.", "ffaa55", p.id)
+			else:
+				_ev({"type": "hack", "pid": p.id})
+			return true
+	return false
 
 
 func _powered(zone: int) -> bool:

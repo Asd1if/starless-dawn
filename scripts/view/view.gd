@@ -1,3 +1,4 @@
+class_name View
 extends CanvasUI
 ## ASCII-рендер. Земля рисуется шейдером (плотные символы, ветер, вода, тени, свет),
 ## поверх — ASCII-спрайты космонавтов, монстров, предметов, эффекты, HUD и оверлеи.
@@ -90,6 +91,8 @@ var moving := {}             # id -> сглаженная скорость (Vect
 var rigs: Rigs
 var hud: CanvasUI
 var cursor: Control
+var fired := {}              # id -> стреляет в этом кадре
+var fp: FpWorld             # вид от первого лица; пока его не включали — null
 var poses := {}              # id -> текстура космонавта на этот кадр
 var fdir := {}               # id врага -> угол
 var bots := {}               # номер робота -> где нарисован
@@ -235,13 +238,47 @@ func tile_changed(z: int, x: int, y: int, tt: int) -> void:
 	map_img[z].set_pixel(x, y, WorldGen.tile_color(tt))
 	tile_img[z].set_pixel(x, y, Color(GROUND_AS.get(tt, tt) / 255.0, 0, 0))
 	dirty[z] = true
+	if fp:
+		fp.tiles.tile_changed(z, x, y, tt)
 
 
 func screen_to_world(sp: Vector2) -> Vector2:
+	if fp_on():
+		return fp.aim_point()
 	return ofs + Vector2(sp.x / cw, sp.y / ch)
 
 
+func fp_on() -> bool:
+	return fp != null and fp.on
+
+
+## Переключение на вид от первого лица и обратно, прямо по ходу игры
+func _sync_fp() -> void:
+	var want: bool = hud != null and not Settings.touch and (bool(Settings.data.fp) or Net.debug.has("fp")) and not game.snap.is_empty()
+	if Net.debug.get("fp", "") == "flip":
+		want = want and int(t / 2.0) % 2 == 1     # проверка переключения туда и обратно
+	if fp == null and hud != null and not Settings.touch and not game.snap.is_empty():
+		# 3D готовим сразу, пока игра загружается: тогда смена вида проходит без ожидания
+		fp = FpWorld.new(self)
+		add_child(fp)
+		fp.prepare()
+	if want == fp_on():
+		if fp and not want:
+			fp.idle()
+		return
+	fp.set_on(want)
+	post.visible = not want
+	scene_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED if want else SubViewport.UPDATE_ALWAYS
+
+
+## Точка на высоте h над клеткой
+func w2s_up(w: Vector2, h: float) -> Vector2:
+	return fp.project(w, minf(h, 2.5)) if fp_on() else w2s(w - Vector2(0, h))
+
+
 func w2s(w: Vector2) -> Vector2:
+	if fp_on():
+		return fp.project(w, 1.0)
 	return (w - ofs) * Vector2(cw, ch)
 
 
@@ -260,7 +297,7 @@ func _process(dt: float) -> void:
 		shaft.update(float(mr[Defs.P_LIFT]) if not mr.is_empty() else 0.0)
 		if was or shaft.on:
 			_apply_zoom()
-		if shaft.on:
+		if shaft.on and not fp_on():
 			# спуск показываем вдвое ближе
 			phys *= 2.0
 			px *= 2.0
@@ -278,12 +315,20 @@ func _process(dt: float) -> void:
 		scene_vp.size = ss
 	ground.size = Vector2(ss)
 	actors.size = Vector2(ss)
+	var t0 := Time.get_ticks_usec()
 	_prepare()
+	var t1 := Time.get_ticks_usec()
+	_sync_fp()
+	if fp_on():
+		fp.tick(dt)
+	if Net.debug.has("trace") and Time.get_ticks_usec() - t0 > 14000:
+		print("  вид: подготовка %d 3D %d" % [t1 - t0, Time.get_ticks_usec() - t1])
 	ground.visible = not shaft.on
-	if shaft.on:
+	if shaft.on and not fp_on():
 		shaft.scene(Vector2(ss))
 		_shaft_light()
-	actors.queue_redraw()
+	if not fp_on():
+		actors.queue_redraw()
 	if cursor:
 		cursor.queue_redraw()
 	atlas_frames += 1
@@ -413,6 +458,9 @@ func _draw_all() -> void:
 	if me.is_empty() and s.pl.is_empty():
 		return
 	if shaft.on:
+		return
+	if fp_on():
+		fp.overlay()
 		return
 	var g: Grid = game.maps[zone]
 	_draw_beacons()
@@ -550,6 +598,7 @@ func _near_hatch(pos: Vector2) -> int:
 func _track_motion(s: Dictionary) -> void:
 	var dt := maxf(get_process_delta_time(), 0.001)
 	poses.clear()
+	fired.clear()
 	for p in s.pl:
 		var id := int(p[Defs.P_ID])
 		var pos := Vector2(p[Defs.P_X], p[Defs.P_Y])
@@ -569,11 +618,14 @@ func _track_motion(s: Dictionary) -> void:
 			# на лестнице — лицом к стене, руки и ноги перебирают
 			aim = pos + Vector2(0.0, -3.0)
 			moving[id] = Vector2(0.0, -2.6)
-		var fired := false
+		var shot := false
 		for e in game.fx:
 			if e.type == "flash" and e.age < 0.05 and Vector2(e.x, e.y).distance_to(pos) < 1.2:
-				fired = true
-		poses[id] = rigs.pose(id, int(p[Defs.P_COL]), int(p[Defs.P_HELM]), int(p[Defs.P_LOOK]), int(p[Defs.P_W]), aim - pos, moving[id], dt, int(p[Defs.P_FL]) & 2 != 0, fired)
+				shot = true
+		fired[id] = shot
+		if fp_on() and id != game.my_id:
+			continue        # в 3D от старых моделей нужен только портрет на панели
+		poses[id] = rigs.pose(id, int(p[Defs.P_COL]), int(p[Defs.P_HELM]), int(p[Defs.P_LOOK]), int(p[Defs.P_W]), aim - pos, moving[id], dt, int(p[Defs.P_FL]) & 2 != 0, shot)
 	if not me.is_empty():
 		rigs.set_gun_skin(Defs.look_of(int(me[Defs.P_LOOK]), "gun"))
 	for i in range(0, s.en.size(), 8):
@@ -2041,8 +2093,8 @@ func _draw_cursor() -> void:
 	if Settings.touch:
 		_draw_touch_aim()
 		return
-	if Input.mouse_mode == Input.MOUSE_MODE_HIDDEN:
-		var mp := get_local_mouse_position()
+	if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE and not (fp_on() and shaft.on):
+		var mp := size * 0.5 if fp_on() else get_local_mouse_position()
 		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 			cursor.draw_line(mp + d * 5, mp + d * 14, Color(0, 0, 0, 0.8), 4.0)
 			cursor.draw_line(mp + d * 6, mp + d * 13, C_ACC, 2.0)

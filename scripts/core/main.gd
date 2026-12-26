@@ -4,6 +4,7 @@ extends Node
 var lobby: Control
 var game: Node
 var ui_theme: Theme
+var trace_t := 0
 
 
 func _ready() -> void:
@@ -73,8 +74,20 @@ func _parse_args() -> void:
 			Net.my_look[k] = int(Net.debug[dk])
 	if not OS.is_debug_build():
 		# в сборке для игроков подсказки разработчика отключены
-		for k in ["give", "grown", "night", "day", "ui", "stage", "prog", "bunker", "bz", "crate", "at", "dx", "dy", "ride", "fly", "leap", "bot", "hold", "up", "quest", "wavs", "icon", "models", "mapshot", "boss", "savetest", "auto", "play", "pace", "brief", "speed", "ship", "built", "asm", "cont", "dump", "guns", "deck"]:
+		for k in ["give", "grown", "night", "day", "ui", "stage", "prog", "bunker", "bz", "crate", "at", "dx", "dy", "ride", "fly", "leap", "bot", "hold", "up", "quest", "wavs", "icon", "models", "mapshot", "boss", "savetest", "auto", "play", "pace", "brief", "speed", "ship", "built", "asm", "cont", "dump", "guns", "deck", "fp", "yaw", "pitch", "off", "press", "menu", "tab", "trace", "pile"]:
 			Net.debug.erase(k)
+
+
+## --trace: печатает каждый долгий кадр и что в этот миг происходило в игре
+func _process(_dt: float) -> void:
+	if not Net.debug.has("trace") or game == null or game.view == null or game.view.me.is_empty():
+		return
+	var now := Time.get_ticks_usec()
+	var ms := (now - trace_t) / 1000.0
+	trace_t = now
+	var v = game.view
+	if ms > 28.0:
+		print("ДОЛГО %d мс  t=%.2f зона=%d лифт=%.2f шахта=%s 3D=%s" % [ms, now / 1e6, v.zone, float(v.me[Defs.P_LIFT]), v.shaft.on, v.fp_on()])
 
 
 func _auto() -> void:
@@ -102,6 +115,10 @@ func _auto() -> void:
 			Net.start_game()
 	elif d.has("join"):
 		_show_lobby(Net.join_text(d.join if d.join != "1" else "127.0.0.1"))
+	if d.has("tab"):
+		load("res://scripts/ui/settings_panel.gd").tab = int(d.tab)
+	if d.has("menu"):
+		lobby._go(d.menu)      # --menu=map: сразу открыть экран меню
 	if d.has("shot"):
 		await get_tree().create_timer(float(d.get("delay", "4"))).timeout
 		if game and d.has("ripple"):
@@ -112,6 +129,23 @@ func _auto() -> void:
 		if img:
 			img.save_png(d.shot)
 		if d.has("shot2"):
+			if d.has("press"):
+				# --press=V: нажать клавишу между двумя снимками, как это сделал бы игрок
+				# WD — колёсико вниз, несколько нажатий — через запятую
+				for k in d.press.split(","):
+					if k == "WD":
+						var mb := InputEventMouseButton.new()
+						mb.button_index = MOUSE_BUTTON_WHEEL_DOWN
+						mb.pressed = true
+						mb.position = Vector2(300, 300)
+						Input.parse_input_event(mb)
+					else:
+						var ev := InputEventKey.new()
+						ev.keycode = OS.find_keycode_from_string(k)
+						ev.physical_keycode = ev.keycode
+						ev.pressed = true
+						Input.parse_input_event(ev)
+					await get_tree().create_timer(0.3).timeout
 			await get_tree().create_timer(float(d.get("delay2", "4"))).timeout
 			get_viewport().get_texture().get_image().save_png(d.shot2)
 		print("FPS ", Engine.get_frames_per_second(), " game=", game != null, " players=", Net.players.size(), " process_ms=", snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1), " draws=", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))

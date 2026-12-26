@@ -8,7 +8,7 @@ signal failed(msg: String)
 signal join_status(msg: String)
 
 const DEFAULT_PORT := 24565
-const VERSION := 8            # растёт, когда меняются правила обмена: разные версии не соединяем
+const VERSION := 9            # растёт, когда меняются правила обмена: разные версии не соединяем
 const MAX_PLAYERS := 4
 const SCORES_PATH := "user://scores.json"
 const PROFILE_PATH := "user://profile.json"

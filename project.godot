@@ -14,7 +14,7 @@ config/name="Starless Dawn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Дом за четыре планеты"
 config/custom_user_dir_name.linux="godot/app_userdata/Дом за четыре планеты"
-config/version="1.5"
+config/version="1.6"
 config/description="Co-op ASCII roguelike about stranded astronauts: scavenge by day, survive the raids by night."
 boot_splash/bg_color=Color(0.012, 0.02, 0.045, 1)
 boot_splash/image="res://art/boot.png"
@@ -41,6 +41,7 @@ window/handheld/orientation=4
 
 [rendering]
 
+limits/opengl/max_lights_per_object=12
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true

@@ -7,6 +7,7 @@ A co-op ASCII roguelike about astronauts stranded far from home. Scavenge by day
 ![Surface](docs/surface.png)
 
 - **Solo or co-op for up to 4**, plus PvP
+- **Two views:** top-down ASCII, or first person in 3D. Press V to switch at any time (Windows and Linux)
 - **Seven planets**, each with its own climate, enemies and bosses
 - **Bunkers** with loot, quests and, in one of every three, a forge that upgrades your weapon while you keep it running
 - **Online by room code**: no server to rent, no ports to open
@@ -16,6 +17,10 @@ A co-op ASCII roguelike about astronauts stranded far from home. Scavenge by day
 | Forge | Nightfall |
 |---|---|
 | ![Forge](docs/forge.png) | ![Nightfall](docs/night.png) |
+
+First-person view:
+
+![First person](docs/first-person.png)
 
 The in-game text is currently in Russian.
 
@@ -61,6 +66,8 @@ To run from source, open `project.godot` in Godot and press F5.
 | `scripts/dev/` | a bot that plays the campaign by itself, for tests |
 | `shaders/`, `scenes/` | shaders and the start scene |
 | `art/`, `fonts/` | images and the font |
+| `models/`, `textures/` | 3D models and materials for the first-person view |
+| `art/3d/` | Blender scripts that make those models and materials |
 | `tools/huts.js` | draws the buildings above the bunkers |
 | `tools/release.sh` | signs and publishes a release |
 

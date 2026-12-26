@@ -151,7 +151,7 @@ static func over(v, s: Dictionary) -> void:
 		return
 	var st := int(f[1])
 	var at := Forge.mid(b.at)
-	var top: Vector2 = v.w2s(at - Vector2(0, 4.6))
+	var top: Vector2 = v.w2s_up(at, 4.6)
 	var far: float = at.distance_to(v.cam)
 	match st:
 		Forge.IDLE:
@@ -170,7 +170,7 @@ static func over(v, s: Dictionary) -> void:
 			if f[14] > 0.0:
 				v.draw_arc(v.w2s(at + Vector2(0, 0.9)), 30.0, -PI / 2, -PI / 2 + TAU * minf(1.0, f[14]), 40, Color(1.0, 0.80, 0.30), 6.0)
 		Forge.DONE:
-			var c: Vector2 = v.w2s(at - Vector2(0, 4.3 + 0.12 * sin(v.t * 3.0)))
+			var c: Vector2 = v.w2s_up(at, 4.3 + 0.12 * sin(v.t * 3.0))
 			for i in 12:
 				var a: float = v.t * 0.5 + TAU * i / 12.0
 				v.draw_line(c + Vector2.from_angle(a) * 46.0, c + Vector2.from_angle(a) * (66.0 + 10.0 * sin(v.t * 4.0 + i)), Color(1.0, 0.85, 0.40, 0.7), 3.0)

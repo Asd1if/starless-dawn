@@ -4,10 +4,10 @@ extends Node
 signal changed
 
 const PATH := "user://settings.json"
-var data := {"master": 0.8, "music": 0.6, "sfx": 0.8, "fullscreen": false, "vsync": true, "view": 34.0, "grain": 0.6, "ui": 1.0, "night": 0.3, "shake": true, "binds": {}}
+var data := {"master": 0.8, "music": 0.6, "sfx": 0.8, "fullscreen": false, "vsync": true, "view": 34.0, "grain": 0.6, "ui": 1.0, "night": 0.3, "shake": true, "fp": false, "look": 1.0, "res3d": 0.7, "binds": {}}
 # клавиши: обычная клавиша действия -> та, на которую её переназначили
 const KEYS := [[KEY_W, "Вверх"], [KEY_S, "Вниз"], [KEY_A, "Влево"], [KEY_D, "Вправо"], [KEY_SPACE, "Рывок"], [KEY_E, "Действие"], [KEY_Q, "Щит"], [KEY_F, "Еда"],
-	[KEY_Y, "Бросить оружие"], [KEY_U, "Бросить патроны"], [KEY_X, "Стимулятор"], [KEY_C, "Дрон"], [KEY_L, "Фонарик"], [KEY_R, "Стена"], [KEY_T, "Турель"], [KEY_G, "Костёр"], [KEY_K, "Навыки"], [KEY_M, "Карта"]]
+	[KEY_Y, "Бросить оружие"], [KEY_U, "Бросить патроны"], [KEY_X, "Стимулятор"], [KEY_C, "Дрон"], [KEY_L, "Фонарик"], [KEY_R, "Стена"], [KEY_T, "Турель"], [KEY_G, "Костёр"], [KEY_K, "Навыки"], [KEY_M, "Карта"], [KEY_V, "Сменить вид"]]
 const RU := {"Q": "Й", "W": "Ц", "E": "У", "R": "К", "T": "Е", "Y": "Н", "U": "Г", "I": "Ш", "O": "Щ", "P": "З", "A": "Ф", "S": "Ы", "D": "В", "F": "А", "G": "П", "H": "Р", "J": "О", "K": "Л", "L": "Д", "Z": "Я", "X": "Ч", "C": "С", "V": "М", "B": "И", "N": "Т", "M": "Ь"}
 var binds := {}
 var touch := false          # управление пальцами: телефон или запуск с --touch
@@ -32,13 +32,16 @@ func _ready() -> void:
 	if not OS.has_feature("mobile") and not data.fullscreen and DisplayServer.screen_get_size().x >= 1900 and not is_test():
 		get_window().size = Vector2i(1600, 900)
 		get_window().move_to_center()
+	if not OS.has_feature("mobile") and not is_test():
+		get_window().min_size = Vector2i(800, 500)
 	apply.call_deferred()
 	get_window().size_changed.connect(_scale_ui)
 
 
 ## Интерфейс растёт вместе с окном: на 1080p и 4K он такого же относительного размера
 func _scale_ui() -> void:
-	var h := float(get_window().size.y)
+	# узкое окно тоже уменьшает интерфейс, иначе он вылезает за правый край
+	var h := minf(float(get_window().size.y), float(get_window().size.x) * 720.0 / 1120.0)
 	if touch:
 		# на маленьком экране всё крупнее
 		h = minf(h / 626.0, float(get_window().size.x) / 1150.0) * 720.0

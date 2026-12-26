@@ -57,7 +57,9 @@ All keys can be changed in the settings.
 | W A S D | move |
 | Mouse | aim and fire |
 | Space | dash |
-| E | interact, hold for longer actions |
+| E | interact, hold for longer actions. In first person: with the thing you look at |
+| V | switch between top-down and first person |
+| Mouse wheel | next weapon. In first person: pick an action when there are several |
 | Q | shield * |
 | F | eat |
 | X | stimulant |
